@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>AR HELI — AeroSpatial AR | XR Blocks</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="description" content="AR HELI (AeroSpatial AR) — Mixed Reality WebXR helicopter logistics simulation for Android XR, XREAL Aura, and Desktop." />
+  <link type="text/css" rel="stylesheet" href="https://xrblocks.github.io/css/xr.css" />
+  <!-- Typography Pairing (Guideline #6): Max 2 fonts — Rubik Glitch (display/logo only) + Space Grotesk (legible body/UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Rubik+Glitch&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    window.litDisableBundleWarning = true;
+  </script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/",
+      "troika-three-text": "https://cdn.jsdelivr.net/gh/protectwise/troika@028b81cf308f0f22e5aa8e78196be56ec1997af5/packages/troika-three-text/src/index.js",
+      "troika-three-utils": "https://cdn.jsdelivr.net/gh/protectwise/troika@v0.52.4/packages/troika-three-utils/src/index.js",
+      "troika-worker-utils": "https://cdn.jsdelivr.net/gh/protectwise/troika@v0.52.4/packages/troika-worker-utils/src/index.js",
+      "bidi-js": "https://esm.sh/bidi-js@%5E1.0.2?target=es2022",
+      "webgl-sdf-generator": "https://esm.sh/webgl-sdf-generator@1.1.1/es2022/webgl-sdf-generator.mjs",
+      "lit": "https://cdn.jsdelivr.net/gh/lit/dist@3/core/lit-core.min.js",
+      "lit/": "https://esm.run/lit@3/",
+      "xrblocks": "https://cdn.jsdelivr.net/npm/xrblocks@0.14.1/build/xrblocks.js",
+      "xrblocks/addons/": "https://cdn.jsdelivr.net/npm/xrblocks@0.14.1/build/addons/"
+    }
+  }
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --maroon: #7A1C1C;
+      --maroon-deep: #4A1010;
+      --mustard: #CCA05A;
+      --mustard-bright: #F4C97A;
+      --cream: #FAF5EB;
+      --frost-bg: rgba(15, 18, 24, 0.80);
+      --alert-red: #FF6B6B;
+      --signal-ok: #5EEAD4;
+    }
+
+    body {
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      background: #0B0D12;
+      color: var(--cream);
+      margin: 0;
+      overflow: hidden;
+    }
+
+    .font-display {
+      font-family: 'Rubik Glitch', system-ui, sans-serif;
+    }
+
+    .font-ui {
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #ui-gate {
+      background: linear-gradient(rgba(36, 9, 9, 0.56), rgba(18, 8, 10, 0.90)),
+        url('https://raw.githubusercontent.com/WarrenRe/Model/master/urbz__stained_green_2.jpg') no-repeat center center;
+      background-size: cover;
+    }
+
+    /* Frosted glass companion HUD for Passthrough & Desktop (Guideline #5) */
+    .hud-card {
+      background: var(--frost-bg);
+      border: 1.5px solid rgba(204, 160, 90, 0.55);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--cream);
+    }
+
+    /* High-contrast luminous mode for XREAL Aura optical see-through lenses (black = transparent) */
+    body.optical-ar .hud-card {
+      background: rgba(0, 0, 0, 0.0);
+      border: 2px solid #F4C97A;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      box-shadow: 0 0 18px rgba(244, 201, 122, 0.35), inset 0 0 12px rgba(244, 201, 122, 0.14);
+      text-shadow: 0 0 8px rgba(0, 0, 0, 0.95), 0 0 2px #000;
+    }
+
+    body.optical-ar .hud-btn {
+      background: rgba(0, 0, 0, 0.0) !important;
+      border-width: 2px !important;
+      color: #FFFFFF !important;
+      text-shadow: 0 0 8px rgba(0, 0, 0, 0.95);
+    }
+
+    body.reduced-motion * {
+      animation: none !important;
+      transition-duration: 0.01ms !important;
+    }
+
+    /* Generous focus & hover affordances (Guideline #3 & #4) */
+    .hud-btn:focus-visible,
+    button:focus-visible {
+      outline: 3px solid var(--mustard-bright);
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body class="overflow-hidden select-none">
+
+  <!-- W3C WAI / XAUR Semantic Live Announcer for screen readers & status parity -->
+  <div id="sr-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Launch Portal Gate -->
+  <div id="ui-gate" class="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-all duration-500">
+    <main class="max-w-lg w-full bg-[#FAF5EB] border-4 border-[#CCA05A] rounded-2xl p-6 sm:p-7 shadow-2xl shadow-[#7A1C1C]/60 text-center my-auto">
+      <div class="inline-flex p-2.5 bg-[#7A1C1C]/10 text-[#7A1C1C] rounded-full mb-2">
+        <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+        </svg>
+      </div>
+      <h1 class="font-display text-4xl sm:text-5xl tracking-wider text-[#7A1C1C]">AR HELI</h1>
+      <p class="font-ui text-xs font-semibold text-slate-700 uppercase tracking-[0.2em] mt-1">
+        AeroSpatial Mixed Reality Air Logistics
+      </p>
+
+      <!-- Pre-Flight Comfort, Optics & Hardware Configuration -->
+      <section aria-label="Pre-flight comfort and optics settings" class="mt-4 p-3.5 rounded-xl bg-[#7A1C1C]/[0.06] border border-[#CCA05A]/70 text-left space-y-2.5 font-ui text-xs text-slate-800">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="font-bold text-[#7A1C1C] block">Display Optics</span>
+            <span class="text-[11px] text-slate-600">Passthrough frosted cards vs. XREAL Aura luminous</span>
+          </div>
+          <select id="opt-optics" class="px-2.5 py-1.5 rounded-lg border border-[#7A1C1C]/40 bg-white font-semibold text-[#7A1C1C] text-xs">
+            <option value="passthrough">Passthrough (Galaxy XR / Quest)</option>
+            <option value="optical">Optical AR (XREAL Aura)</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+          <label class="flex items-center gap-2 bg-white/80 px-2.5 py-2 rounded-lg border border-[#CCA05A]/60 cursor-pointer">
+            <input id="opt-hover" type="checkbox" checked class="accent-[#7A1C1C] w-4 h-4" />
+            <span class="font-semibold text-[11px] leading-tight">Hover Assist</span>
+          </label>
+          <label class="flex items-center gap-2 bg-white/80 px-2.5 py-2 rounded-lg border border-[#CCA05A]/60 cursor-pointer">
+            <input id="opt-depth" type="checkbox" class="accent-[#7A1C1C] w-4 h-4" />
+            <span class="font-semibold text-[11px] leading-tight">Raw Depth Mesh</span>
+          </label>
+          <label class="flex items-center gap-2 bg-white/80 px-2.5 py-2 rounded-lg border border-[#CCA05A]/60 cursor-pointer">
+            <input id="opt-reduced-motion" type="checkbox" class="accent-[#7A1C1C] w-4 h-4" />
+            <span class="font-semibold text-[11px] leading-tight">Reduced Motion</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Launch CTAs (User-Gesture Gated XR + Audio Unlock) -->
+      <div class="my-5 space-y-2.5 font-ui">
+        <button id="btn-ar" class="w-full py-3.5 bg-[#CCA05A] hover:bg-[#d8b06c] active:scale-[0.99] transition-all text-[#4A1010] font-bold rounded-xl tracking-wider uppercase shadow-lg border-2 border-[#7A1C1C] text-sm">
+          Enter Mixed Reality (AR)
+        </button>
+        <button id="btn-desktop" class="w-full py-3.5 bg-[#7A1C1C] hover:bg-[#922525] active:scale-[0.99] transition-all text-[#FAF5EB] font-bold rounded-xl tracking-wide uppercase shadow-md border-2 border-[#CCA05A] text-sm">
+          Launch Desktop / Simulator Mode
+        </button>
+        <p id="xr-capability-note" class="text-[11px] text-slate-600 font-medium">
+          Checking WebXR headset support...
+        </p>
+      </div>
+
+      <!-- 3D Spinning Logo Container (Properly disposed on launch for thermal/battery discipline) -->
+      <div class="pt-3 border-t border-slate-300">
+        <p class="font-ui text-[10px] text-slate-500 uppercase tracking-widest mb-1">Presented By</p>
+        <div id="logo-container" class="mx-auto w-full h-40 relative overflow-hidden flex items-center justify-center"></div>
+      </div>
+
+      <div class="pt-3 mt-3 border-t border-slate-300 flex justify-between items-center text-[11px] font-ui text-slate-600">
+        <span class="flex items-center gap-1.5 text-[#7A1C1C] font-semibold">
+          <span class="w-2.5 h-2.5 bg-[#7A1C1C] rounded-full animate-pulse"></span>
+          SYSTEM READY
+        </span>
+        <span class="font-semibold text-slate-500">v2.0-XR · Stadia / XR / Keyboard</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- Companion Desktop / Accessibility HUD (Auto-hides inside immersive WebXR; toggleable anytime) -->
+  <aside id="companion-hud" class="hidden fixed top-3 left-3 z-40 w-[330px] max-w-[calc(100vw-24px)] font-ui pointer-events-auto" aria-label="AR Heli Flight Telemetry and Controls">
+    <div class="hud-card rounded-2xl p-3.5 shadow-2xl space-y-3">
+      <!-- Header -->
+      <div class="flex items-center justify-between gap-2 border-b border-[#CCA05A]/40 pb-2">
+        <div>
+          <h2 class="font-display text-lg tracking-wider text-[#F4C97A] leading-none">AR HELI</h2>
+          <p id="hud-input-status" class="text-[11px] text-[#FAF5EB]/80 mt-0.5">Input: Keyboard / Mouse</p>
+        </div>
+        <button id="btn-toggle-hud" type="button" class="hud-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#7A1C1C]/80 border border-[#CCA05A]/70 text-[#FAF5EB] hover:bg-[#922525]">
+          Hide
+        </button>
+      </div>
+
+      <div id="hud-body" class="space-y-2.5">
+        <!-- Telemetry Grid -->
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="rounded-lg bg-black/30 px-2.5 py-1.5 border border-white/10">
+            <span class="block text-[10px] uppercase tracking-wider text-[#FAF5EB]/65">Airframe</span>
+            <span id="hud-health" class="font-bold text-sm text-[#5EEAD4]">100%</span>
+          </div>
+          <div class="rounded-lg bg-black/30 px-2.5 py-1.5 border border-white/10">
+            <span class="block text-[10px] uppercase tracking-wider text-[#FAF5EB]/65">Altitude</span>
+            <span id="hud-alt" class="font-bold text-sm text-[#F4C97A]">GROUNDED</span>
+          </div>
+          <div class="rounded-lg bg-black/30 px-2.5 py-1.5 border border-white/10">
+            <span class="block text-[10px] uppercase tracking-wider text-[#FAF5EB]/65">Cargo Bay</span>
+            <span id="hud-cargo" class="font-bold text-sm text-[#FAF5EB]">EMPTY</span>
+          </div>
+          <div class="rounded-lg bg-black/30 px-2.5 py-1.5 border border-white/10">
+            <span class="block text-[10px] uppercase tracking-wider text-[#FAF5EB]/65">Score · Streak</span>
+            <span id="hud-score" class="font-bold text-sm text-[#F4C97A]">0 PTS</span>
+          </div>
+        </div>
+
+        <!-- Visual Status Banner (Paired with Audio Cues for Accessibility) -->
+        <div class="rounded-lg bg-[#7A1C1C]/45 border border-[#CCA05A]/60 px-2.5 py-2">
+          <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#F4C97A]">
+            <span id="hud-stage-y">Stage Y: -0.45 m</span>
+            <span id="hud-assets-badge">Assets: Loading...</span>
+          </div>
+          <p id="hud-alert" class="text-xs font-medium text-[#FAF5EB] mt-1 leading-snug">
+            Auto-deployed ahead. Press Start Engines (Enter / Stadia A) to launch.
+          </p>
+        </div>
+
+        <!-- Primary Action Buttons (Generous 44px+ hit targets) -->
+        <div class="grid grid-cols-2 gap-2 text-xs font-bold">
+          <button id="hud-btn-engine" type="button" class="hud-btn min-h-[42px] px-2.5 py-2 rounded-xl bg-[#CCA05A] text-[#4A1010] border border-[#7A1C1C] hover:bg-[#deb56d]">
+            Start Engines
+          </button>
+          <button id="hud-btn-hover" type="button" class="hud-btn min-h-[42px] px-2.5 py-2 rounded-xl bg-[#7A1C1C] text-[#FAF5EB] border border-[#CCA05A] hover:bg-[#922525]">
+            Hover: ON
+          </button>
+          <button id="hud-btn-up" type="button" class="hud-btn min-h-[40px] px-2 py-1.5 rounded-xl bg-white/10 text-[#FAF5EB] border border-[#CCA05A]/60 hover:bg-white/20">
+            Stage +10cm
+          </button>
+          <button id="hud-btn-down" type="button" class="hud-btn min-h-[40px] px-2 py-1.5 rounded-xl bg-white/10 text-[#FAF5EB] border border-[#CCA05A]/60 hover:bg-white/20">
+            Stage -10cm
+          </button>
+          <button id="hud-btn-recenter" type="button" class="hud-btn min-h-[40px] px-2 py-1.5 rounded-xl bg-white/10 text-[#F4C97A] border border-[#CCA05A]/70 hover:bg-white/20">
+            Recenter View
+          </button>
+          <button id="hud-btn-music" type="button" class="hud-btn min-h-[40px] px-2 py-1.5 rounded-xl bg-white/10 text-[#FAF5EB] border border-white/25 hover:bg-white/20">
+            Music: OFF
+          </button>
+        </div>
+
+        <!-- Optics & Comfort Quick Row -->
+        <div class="grid grid-cols-2 gap-2 text-[11px] font-semibold">
+          <button id="hud-btn-optics" type="button" class="hud-btn min-h-[36px] px-2 py-1 rounded-lg bg-black/35 text-[#F4C97A] border border-[#CCA05A]/50 hover:bg-black/55">
+            Optics: Passthrough
+          </button>
+          <button id="hud-btn-motion" type="button" class="hud-btn min-h-[36px] px-2 py-1 rounded-lg bg-black/35 text-[#FAF5EB]/90 border border-white/20 hover:bg-black/55">
+            Motion: Full
+          </button>
+        </div>
+
+        <!-- Compact Controls Reference -->
+        <details class="text-[11px] text-[#FAF5EB]/80 bg-black/25 rounded-lg px-2.5 py-1.5 border border-white/10">
+          <summary class="cursor-pointer font-semibold text-[#F4C97A]">Controls (Stadia / Keyboard)</summary>
+          <ul class="mt-1.5 space-y-0.5 leading-relaxed">
+            <li><strong>Lift:</strong> L-Stick Y / <kbd>W</kbd><kbd>S</kbd> or <kbd>Space</kbd>/<kbd>Shift</kbd></li>
+            <li><strong>Pitch &amp; Roll:</strong> R-Stick / Arrow Keys</li>
+            <li><strong>Yaw:</strong> L1/R1 / <kbd>Q</kbd><kbd>E</kbd> or <kbd>A</kbd><kbd>D</kbd></li>
+            <li><strong>Engine / Music / Hover:</strong> Stadia A / B / X · <kbd>Enter</kbd> / <kbd>M</kbd> / <kbd>H</kbd></li>
+            <li><strong>Stage Height / Recenter:</strong> D-Pad Up/Dn · <kbd>[</kbd><kbd>]</kbd> / <kbd>R</kbd></li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import 'xrblocks/addons/simulator/SimulatorAddons.js';
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import * as xb from 'xrblocks';
+
+    // =========================================================================
+    // Assets & Theme Constants (60/30/10 Brand Palette + High-Contrast Semantics)
+    // =========================================================================
+    const ASSETS = {
+      HELI_GLB: 'https://rawcdn.githack.com/WarrenRe/Model/84cb91d753ef19c10833ccdd00e3d72d948b1353/bell_huey_helicopter.glb',
+      PAD_GLB: 'https://rawcdn.githack.com/WarrenRe/Model/84cb91d753ef19c10833ccdd00e3d72d948b1353/heliport_helipad_air_base_helicopter.glb',
+      MUSIC_MP3: 'https://rawcdn.githack.com/WarrenRe/Model/1cfae3d01ad7bf85e05c3bd429f532a2c6058260/VietnamTheme.mp3',
+      HELI_SFX_MP3: 'https://rawcdn.githack.com/WarrenRe/Model/1cfae3d01ad7bf85e05c3bd429f532a2c6058260/Helicopter%20Sound%20Effect.mp3',
+      LOGO_GLB: 'https://raw.githubusercontent.com/WarrenRe/Model/master/urbanmasque_logoshiny.glb'
+    };
+
+    const COLORS = {
+      MAROON: '#7A1C1C',
+      MAROON_DEEP: '#4A1010',
+      MUSTARD: '#CCA05A',
+      MUSTARD_BRIGHT: '#F4C97A',
+      CREAM: '#FAF5EB',
+      DARK_FROST: 'rgba(15, 18, 24, 0.82)',
+      OPTICAL_BG: 'rgba(0, 0, 0, 0.0)',
+      DARK_BTN: '#1F2430',
+      ALERT_CORAL: '#FF6B6B',
+      SIGNAL_OK: '#5EEAD4'
+    };
+
+    // Font pairing in 3D Troika UI: Rubik Glitch for title only; Troika built-in sans-serif (zero extra network deps) for crisp telemetry/buttons
+    const DISPLAY_FONT = 'https://cdn.jsdelivr.net/fontsource/fonts/rubik-glitch@latest/latin-400-normal.ttf';
+
+    // Frame-rate-independent flight physics (calibrated in SI meters & seconds)
+    const PHYSICS = {
+      GRAVITY_MANUAL: 1.35,         // m/s^2 downward when hover assist is OFF
+      LIFT_ACCEL_MANUAL: 2.85,      // m/s^2 upward max thrust in manual mode
+      LIFT_ACCEL_ASSIST: 1.85,      // m/s^2 responsive vertical climb/descent in hover-assist
+      CYCLIC_ACCEL: 2.35,           // m/s^2 lateral acceleration
+      YAW_RATE: 2.2,                // rad/s
+      MAX_SPEED_XZ: 1.9,            // m/s comfortable indoor AR cruise speed
+      MAX_SPEED_Y: 1.35,            // m/s
+      DAMPING_XZ: 2.6,              // exponential drag rate (1/s)
+      DAMPING_Y_ASSIST: 4.5,        // crisp vertical stabilization when hover assist is ON
+      DAMPING_Y_MANUAL: 1.1,        // light air drag in manual mode
+      TARGET_HELI_SPAN: 0.34,       // Normalized real-world tabletop RC rotor span (meters)
+      TARGET_PAD_DIAMETER: 0.56,    // Normalized real-world helipad diameter (meters)
+      BOUNDS_RADIUS: 3.4,           // Safe indoor AR flight radius around pad (meters)
+      BOUNDS_HEIGHT: 2.2,           // Safe ceiling above pad (meters)
+      PICKUP_RANGE: 0.24,           // Generous forgiving 3D hit radius (meters)
+      DELIVERY_RADIUS: 0.30,        // Generous helipad drop-off radius
+      DELIVERY_MAX_ALT: 0.20,       // Max altitude above pad for delivery
+      CRASH_SPEED_Y: -1.15          // m/s downward impact threshold
+    };
+
+    // Shared user preferences initialized from the launch screen
+    const APP_CONFIG = {
+      optics: 'passthrough',        // 'passthrough' | 'optical' (XREAL Aura)
+      hoverAssist: true,
+      useRawDepth: false,
+      reducedMotion: false,
+      preferAR: false
+    };
+
+    // =========================================================================
+    // Helper: Screen-reader announcement (W3C WAI / XAUR)
+    // =========================================================================
+    function announceSR(text) {
+      const el = document.getElementById('sr-announcer');
+      if (el) el.textContent = text;
+    }
+
+    // =========================================================================
+    // Helper: Auto-normalize imported GLB to exact real-world size & base Y = 0
+    // =========================================================================
+    function normalizeModelToMeters(model, targetMaxXZ, restOnGround = true) {
+      const wrapper = new THREE.Group();
+      wrapper.add(model);
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const maxSpan = Math.max(size.x, size.z, size.y, 0.001);
+      const scale = targetMaxXZ / maxSpan;
+      model.scale.multiplyScalar(scale);
+      model.position.set(
+        -center.x * scale,
+        restOnGround ? -box.min.y * scale : -center.y * scale,
+        -center.z * scale
+      );
+      wrapper.updateMatrixWorld(true);
+      return wrapper;
+    }
+
+    // =========================================================================
+    // 3D Landing Logo Renderer (with clean Stop & Dispose for thermal safety)
+    // =========================================================================
+    function initGateLogo() {
+      const container = document.getElementById('logo-container');
+      if (!container) return { dispose: () => {} };
+
+      const width = container.clientWidth || 320;
+      const height = container.clientHeight || 160;
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 10);
+      camera.position.set(0, 0, 2.8);
+
+      const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 2.0);
+      dirLight.position.set(2, 4, 3);
+      scene.add(dirLight);
+      const fillLight = new THREE.DirectionalLight(0xcca05a, 0.9);
+      fillLight.position.set(-2, -3, 2);
+      scene.add(fillLight);
+
+      const spotLight = new THREE.SpotLight(0xffffff, 14.0);
+      spotLight.position.set(1.5, 2.5, 4.0);
+      spotLight.angle = Math.PI / 5;
+      spotLight.penumbra = 0.5;
+      spotLight.decay = 1.0;
+      spotLight.distance = 15.0;
+      scene.add(spotLight);
+
+      let logoGroup = null;
+      let rafId = 0;
+      let disposed = false;
+
+      const buildFallbackLogo = () => {
+        const g = new THREE.Group();
+        const torus = new THREE.Mesh(
+          new THREE.TorusGeometry(0.76, 0.16, 16, 64),
+          new THREE.MeshStandardMaterial({ color: COLORS.MUSTARD, metalness: 0.92, roughness: 0.14 })
+        );
+        torus.rotation.x = Math.PI / 4;
+        g.add(torus);
+        return g;
+      };
+
+      const loader = new GLTFLoader();
+      loader.load(
+        ASSETS.LOGO_GLB,
+        (gltf) => {
+          if (disposed) return;
+          logoGroup = gltf.scene;
+          const box = new THREE.Box3().setFromObject(logoGroup);
+          const center = box.getCenter(new THREE.Vector3());
+          const size = box.getSize(new THREE.Vector3());
+          logoGroup.position.sub(center);
+          const maxDim = Math.max(size.x, size.y, size.z);
+          if (maxDim > 0) logoGroup.scale.setScalar(2.1 / maxDim);
+          scene.add(logoGroup);
+          spotLight.target = logoGroup;
+        },
+        undefined,
+        () => {
+          if (disposed) return;
+          logoGroup = buildFallbackLogo();
+          scene.add(logoGroup);
+          spotLight.target = logoGroup;
+        }
+      );
+
+      const animate = () => {
+        if (disposed) return;
+        rafId = requestAnimationFrame(animate);
+        const reduced = document.getElementById('opt-reduced-motion')?.checked;
+        if (logoGroup && !reduced) {
+          logoGroup.rotation.y += 0.012;
+          logoGroup.rotation.x = Math.sin(performance.now() * 0.001) * 0.12;
+        }
+        renderer.render(scene, camera);
+      };
+      animate();
+
+      const onResize = () => {
+        if (disposed) return;
+        const w = container.clientWidth || 320;
+        const h = container.clientHeight || 160;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      };
+      window.addEventListener('resize', onResize);
+
+      return {
+        dispose: () => {
+          disposed = true;
+          cancelAnimationFrame(rafId);
+          window.removeEventListener('resize', onResize);
+          renderer.dispose();
+          if (renderer.domElement.parentNode) {
+            renderer.domElement.parentNode.removeChild(renderer.domElement);
+          }
+        }
+      };
+    }
+
+    // =========================================================================
+    // Procedural Synth Rotor Audio (Fallback if external MP3 fails CORS/offline)
+    // =========================================================================
+    class SynthRotorAudio {
+      constructor() {
+        this.running = false;
+        this.osc = null;
+        this.lfo = null;
+        this.lfoGain = null;
+        this.masterGain = null;
+      }
+
+      start() {
+        if (this.running) return;
+        try {
+          const ctx = THREE.AudioContext.getContext();
+          if (!ctx) return;
+          if (ctx.state === 'suspended') ctx.resume();
+
+          const osc = ctx.createOscillator();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(52, ctx.currentTime);
+
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(170, ctx.currentTime);
+
+          const chopGain = ctx.createGain();
+          chopGain.gain.setValueAtTime(0.5, ctx.currentTime);
+
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.setValueAtTime(8, ctx.currentTime);
+
+          const lfoGain = ctx.createGain();
+          lfoGain.gain.setValueAtTime(0.45, ctx.currentTime);
+
+          const masterGain = ctx.createGain();
+          masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+          lfo.connect(lfoGain);
+          lfoGain.connect(chopGain.gain);
+          osc.connect(filter);
+          filter.connect(chopGain);
+          chopGain.connect(masterGain);
+          masterGain.connect(ctx.destination);
+
+          osc.start();
+          lfo.start();
+
+          this.osc = osc;
+          this.lfo = lfo;
+          this.masterGain = masterGain;
+          this.running = true;
+        } catch (e) {
+          console.warn('Synth rotor init skipped:', e);
+        }
+      }
+
+      update(rpmRatio, active) {
+        if (!this.running || !this.masterGain || !this.lfo) return;
+        const ctx = THREE.AudioContext.getContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const targetVol = active ? Math.max(0.0001, rpmRatio * 0.085) : 0.0001;
+        this.masterGain.gain.setTargetAtTime(targetVol, now, 0.08);
+        this.lfo.frequency.setTargetAtTime(4 + rpmRatio * 15, now, 0.08);
+        this.osc.frequency.setTargetAtTime(42 + rpmRatio * 24, now, 0.08);
+      }
+    }
+
+    // =========================================================================
+    // Main AeroSpatial AR / AR HELI Experience Script
+    // =========================================================================
+    class AeroSpatialScript extends xb.Script {
+      constructor(config) {
+        super();
+        this.config = { ...config };
+
+        // Core game state
+        this.isPlaced = false;
+        this.isEngaged = false;
+        this.isRepairing = false;
+        this.repairTimer = 0;
+        this.score = 0;
+        this.deliveries = 0;
+        this.health = 100;
+        this.activeCargo = null; // null | 'PACKAGE' | 'SURVIVOR'
+
+        // Flight kinematics (SI m/s)
+        this.velocity = new THREE.Vector3();
+        this.heliYaw = 0;
+        this.rotorSpeed = 0; // rad/s (target 24 rad/s)
+        this.smoothedInput = { lift: 0, roll: 0, pitch: 0, yaw: 0 };
+
+        // Audio
+        this.soundEnabled = false;
+        this.bgMusic = null;
+        this.bgMusicLoaded = false;
+        this.heliSound = null;
+        this.heliSoundLoaded = false;
+        this.synthRotor = new SynthRotorAudio();
+
+        // Diagnostics (Addresses Handoff Blocker #2)
+        this.assetStatus = { pad: 'loading', heli: 'loading' };
+        this.controllersFound = 'Keyboard / Mouse';
+
+        // Scene entities
+        this.stageGroup = new THREE.Group();
+        this.helipad = null;
+        this.padHalo = null;
+        this.boundsRing = null;
+        this.helicopter = null;
+        this.heliTiltGroup = null;
+        this.rotorMeshes = [];
+        this.underslungCargo = null;
+        this.altitudeBeam = null;
+        this.groundReticle = null;
+        this.waypointArrow = null;
+        this.packages = [];
+        this.npcs = [];
+
+        // Spatial UI & edge triggers
+        this.cockpitPanel = null;
+        this.keyboardInput = {};
+        this.gpPrev = { a: false, b: false, x: false, y: false, up: false, down: false, start: false };
+        this.lastAlertMessage = '';
+        this.lastHudSync = 0;
+
+        this.bindKeyboard();
+        this.bindCompanionHud();
+      }
+
+      bindKeyboard() {
+        window.addEventListener('keydown', (e) => {
+          if (e.repeat) return;
+          this.keyboardInput[e.code] = true;
+
+          // Single-press action shortcuts (accessible alternative input paths)
+          if (e.code === 'Enter') this.toggleEngine();
+          if (e.code === 'KeyM') this.toggleMusic();
+          if (e.code === 'KeyH') this.toggleHoverAssist();
+          if (e.code === 'KeyR') this.recenterExperience();
+          if (e.code === 'KeyO') this.toggleOpticsMode();
+          if (e.code === 'BracketRight') this.adjustStageHeight(0.10);
+          if (e.code === 'BracketLeft') this.adjustStageHeight(-0.10);
+        });
+        window.addEventListener('keyup', (e) => {
+          this.keyboardInput[e.code] = false;
+        });
+      }
+
+      bindCompanionHud() {
+        const hud = document.getElementById('companion-hud');
+        if (hud) hud.classList.remove('hidden');
+
+        const toggleBtn = document.getElementById('btn-toggle-hud');
+        const body = document.getElementById('hud-body');
+        if (toggleBtn && body) {
+          toggleBtn.onclick = () => {
+            const collapsed = body.classList.toggle('hidden');
+            toggleBtn.textContent = collapsed ? 'Show' : 'Hide';
+          };
+        }
+
+        const wire = (id, fn) => {
+          const el = document.getElementById(id);
+          if (el) el.onclick = () => { this.unlockAudio(); fn(); };
+        };
+
+        wire('hud-btn-engine', () => this.toggleEngine());
+        wire('hud-btn-hover', () => this.toggleHoverAssist());
+        wire('hud-btn-up', () => this.adjustStageHeight(0.10));
+        wire('hud-btn-down', () => this.adjustStageHeight(-0.10));
+        wire('hud-btn-recenter', () => this.recenterExperience());
+        wire('hud-btn-music', () => this.toggleMusic());
+        wire('hud-btn-optics', () => this.toggleOpticsMode());
+        wire('hud-btn-motion', () => this.toggleReducedMotion());
+      }
+
+      async init() {
+        this.add(this.stageGroup);
+
+        // Lightweight, thermal-friendly lighting (no costly realtime shadow maps on XREAL Aura)
+        const hemiLight = new THREE.HemisphereLight(0xfff8ee, 0x3b2c2a, 2.2);
+        hemiLight.position.set(0, 10, 0);
+        this.add(hemiLight);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        keyLight.position.set(4, 8, 5);
+        this.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0xf4c97a, 0.85);
+        rimLight.position.set(-5, 4, -4);
+        this.add(rimLight);
+
+        // Audio listener attached to active camera
+        this.audioListener = new THREE.AudioListener();
+        xb.core.camera.add(this.audioListener);
+
+        // Monitor XR session start/end to hide 2D desktop HUD in headset & recenter cleanly
+        if (xb.core.renderer?.xr) {
+          xb.core.renderer.xr.addEventListener('sessionstart', () => {
+            document.getElementById('companion-hud')?.classList.add('hidden');
+            setTimeout(() => this.recenterExperience(true), 350);
+          });
+          xb.core.renderer.xr.addEventListener('sessionend', () => {
+            document.getElementById('companion-hud')?.classList.remove('hidden');
+          });
+        }
+
+        // Load audio & 3D assets concurrently with safe fallbacks
+        this.loadAudio();
+        await this.loadModels();
+
+        // Build ergonomic 3D SpatialPanel (1.55m viewing distance, slight downward comfort angle)
+        this.createCockpitPanel();
+
+        // Only enable depth reticle if user explicitly opted into Raw Depth Mesh
+        if (this.config.useRawDepth && typeof xb.showReticleOnDepthMesh === 'function') {
+          try { xb.showReticleOnDepthMesh(true); } catch (e) { console.warn('Depth reticle skipped:', e); }
+        }
+
+        // Apply initial optics & comfort styles
+        this.applyOpticsVisuals();
+        this.applyMotionPreference();
+
+        // Instant Auto-Deploy comfortably in front of user (1.55m out, 0.45m below eye horizon)
+        const initialBasePos = new THREE.Vector3(0, -0.45, -1.55);
+        this.deployBase(initialBasePos);
+        this.syncCompanionHud(true);
+      }
+
+      unlockAudio() {
+        this.soundEnabled = true;
+        try {
+          const ctx = THREE.AudioContext.getContext();
+          if (ctx && ctx.state === 'suspended') ctx.resume();
+        } catch (e) { /* ignore */ }
+      }
+
+      loadAudio() {
+        const audioLoader = new THREE.AudioLoader();
+
+        this.heliSound = new THREE.Audio(this.audioListener);
+        audioLoader.load(
+          ASSETS.HELI_SFX_MP3,
+          (buffer) => {
+            this.heliSound.setBuffer(buffer);
+            this.heliSound.setLoop(true);
+            this.heliSound.setVolume(0);
+            this.heliSoundLoaded = true;
+          },
+          undefined,
+          () => {
+            console.warn('Heli MP3 unavailable — using procedural Web Audio rotor synth fallback.');
+          }
+        );
+
+        this.bgMusic = new THREE.Audio(this.audioListener);
+        audioLoader.load(
+          ASSETS.MUSIC_MP3,
+          (buffer) => {
+            this.bgMusic.setBuffer(buffer);
+            this.bgMusic.setLoop(true);
+            this.bgMusic.setVolume(0.28);
+            this.bgMusicLoaded = true;
+          },
+          undefined,
+          () => {
+            console.warn('Background music MP3 unavailable (CORS/offline).');
+          }
+        );
+      }
+
+      async loadModels() {
+        const modelLoader = new xb.ModelLoader();
+
+        // Load Helipad with box-based real-world scale normalization
+        try {
+          const padGltf = await modelLoader.load({ url: ASSETS.PAD_GLB, renderer: xb.core.renderer });
+          this.rawPadModel = normalizeModelToMeters(padGltf.scene, PHYSICS.TARGET_PAD_DIAMETER, true);
+          this.assetStatus.pad = 'GLB';
+        } catch (e) {
+          console.warn('Helipad GLB fallback active:', e);
+          this.rawPadModel = this.createProceduralPad();
+          this.assetStatus.pad = 'FALLBACK';
+        }
+
+        // Load Helicopter with box-based real-world scale normalization
+        try {
+          const heliGltf = await modelLoader.load({ url: ASSETS.HELI_GLB, renderer: xb.core.renderer });
+          this.rawHeliModel = normalizeModelToMeters(heliGltf.scene, PHYSICS.TARGET_HELI_SPAN, true);
+          this.assetStatus.heli = 'GLB';
+        } catch (e) {
+          console.warn('Helicopter GLB fallback active:', e);
+          this.rawHeliModel = this.createProceduralHeli();
+          this.assetStatus.heli = 'FALLBACK';
+        }
+      }
+
+      createProceduralPad() {
+        const padGroup = new THREE.Group();
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.30, 0.02, 32),
+          new THREE.MeshStandardMaterial({ color: COLORS.MAROON, metalness: 0.55, roughness: 0.4 })
+        );
+        base.position.y = 0.01;
+        padGroup.add(base);
+
+        const border = new THREE.Mesh(
+          new THREE.TorusGeometry(0.255, 0.012, 8, 36),
+          new THREE.MeshBasicMaterial({ color: COLORS.MUSTARD_BRIGHT })
+        );
+        border.rotation.x = Math.PI / 2;
+        border.position.y = 0.022;
+        padGroup.add(border);
+
+        const creamMat = new THREE.MeshBasicMaterial({ color: COLORS.CREAM });
+        const barGeo = new THREE.BoxGeometry(0.032, 0.008, 0.17);
+        const h1 = new THREE.Mesh(barGeo, creamMat);
+        h1.position.set(-0.052, 0.022, 0);
+        const h2 = h1.clone();
+        h2.position.x = 0.052;
+        const hMid = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.032), creamMat);
+        hMid.position.set(0, 0.022, 0);
+        padGroup.add(h1, h2, hMid);
+
+        return padGroup;
+      }
+
+      createProceduralHeli() {
+        const heliGroup = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: COLORS.MAROON, roughness: 0.45, metalness: 0.38 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: COLORS.MUSTARD, roughness: 0.25, metalness: 0.78 });
+        const glassMat = new THREE.MeshStandardMaterial({ color: COLORS.MUSTARD_BRIGHT, transparent: true, opacity: 0.75, roughness: 0.12 });
+
+        // Fuselage
+        const bodyGeo = new THREE.SphereGeometry(0.075, 24, 14);
+        bodyGeo.scale(0.95, 0.78, 1.85);
+        const body = new THREE.Mesh(bodyGeo, bodyMat);
+        body.position.y = 0.095;
+        heliGroup.add(body);
+
+        // Canopy
+        const glassGeo = new THREE.SphereGeometry(0.06, 16, 12);
+        glassGeo.scale(0.9, 0.62, 0.85);
+        const glass = new THREE.Mesh(glassGeo, glassMat);
+        glass.position.set(0, 0.115, -0.065);
+        heliGroup.add(glass);
+
+        // Landing skids
+        const skidGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.22, 8);
+        skidGeo.rotateX(Math.PI / 2);
+        const skidL = new THREE.Mesh(skidGeo, goldMat);
+        skidL.position.set(-0.055, 0.008, 0);
+        const skidR = skidL.clone();
+        skidR.position.x = 0.055;
+        heliGroup.add(skidL, skidR);
+
+        // Skid struts
+        const strutGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.06, 6);
+        for (const sx of [-0.048, 0.048]) {
+          for (const sz of [-0.045, 0.045]) {
+            const strut = new THREE.Mesh(strutGeo, goldMat);
+            strut.position.set(sx, 0.036, sz);
+            heliGroup.add(strut);
+          }
+        }
+
+        // Tail boom & fin
+        const tailGeo = new THREE.CylinderGeometry(0.012, 0.022, 0.21, 8);
+        tailGeo.rotateX(Math.PI / 2);
+        const tail = new THREE.Mesh(tailGeo, bodyMat);
+        tail.position.set(0, 0.11, 0.19);
+        heliGroup.add(tail);
+
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.065, 0.045), bodyMat);
+        fin.position.set(0, 0.145, 0.28);
+        heliGroup.add(fin);
+
+        // Tail rotor
+        const tailRotor = new THREE.Group();
+        tailRotor.name = 'tail_rotor';
+        tailRotor.position.set(0.014, 0.15, 0.285);
+        const trBlade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.06, 0.01), new THREE.MeshBasicMaterial({ color: COLORS.CREAM }));
+        tailRotor.add(trBlade);
+        heliGroup.add(tailRotor);
+
+        // Main rotor assembly
+        const mainRotor = new THREE.Group();
+        mainRotor.name = 'main_rotor';
+        mainRotor.position.set(0, 0.165, 0);
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.035, 8), goldMat);
+        mainRotor.add(mast);
+
+        const bladeGeo = new THREE.BoxGeometry(0.34, 0.003, 0.018);
+        const bladeMat = new THREE.MeshStandardMaterial({ color: COLORS.CREAM, roughness: 0.45 });
+        const b1 = new THREE.Mesh(bladeGeo, bladeMat);
+        b1.position.y = 0.018;
+        const b2 = b1.clone();
+        b2.rotation.y = Math.PI / 2;
+        mainRotor.add(b1, b2);
+        heliGroup.add(mainRotor);
+
+        return heliGroup;
+      }
+
+      // =======================================================================
+      // Ergonomic 3D SpatialPanel (Guidelines #1, #2, #3, #5, #6)
+      // - Placed at 1.55m viewing distance, slight -10deg downward comfort cone
+      // - Rubik Glitch strictly for title, Space Grotesk for body & buttons
+      // - Generous hitboxes + Recenter + Hover Assist + Optics Mode
+      // =======================================================================
+      createCockpitPanel() {
+        const isOptical = this.config.optics === 'optical';
+        this.cockpitPanel = new xb.SpatialPanel({
+          width: 1.28,
+          height: 0.86,
+          backgroundColor: isOptical ? COLORS.OPTICAL_BG : COLORS.DARK_FROST,
+          useDefaultPosition: false,
+          showEdge: true,
+          edgeColor: COLORS.MUSTARD_BRIGHT
+        });
+
+        this.positionPanelInComfortZone(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1));
+        this.add(this.cockpitPanel);
+
+        const grid = this.cockpitPanel.addGrid();
+
+        // Title Row (Display Font ONLY here)
+        grid.addRow({ weight: 0.14 }).addText({
+          text: 'AR HELI // TACTICAL HUD',
+          fontSize: 0.056,
+          fontColor: COLORS.MUSTARD_BRIGHT,
+          font: DISPLAY_FONT
+        });
+
+        // Main Split Row
+        const bodyRow = grid.addRow({ weight: 0.66 });
+
+        // Left Telemetry Column (Clean Sans-Serif, readable >= 1.5° angular size at 1.55m)
+        const telCol = bodyRow.addCol({ weight: 0.50 });
+        this.healthTxt = telCol.addRow({ weight: 0.20 }).addText({
+          text: 'AIRFRAME: 100%',
+          fontSize: 0.044,
+          fontColor: COLORS.SIGNAL_OK,
+          anchorX: 'left'
+        });
+        this.altTxt = telCol.addRow({ weight: 0.20 }).addText({
+          text: 'ALTITUDE: GROUNDED',
+          fontSize: 0.044,
+          fontColor: COLORS.MUSTARD_BRIGHT,
+          anchorX: 'left'
+        });
+        this.cargoTxt = telCol.addRow({ weight: 0.20 }).addText({
+          text: 'CARGO BAY: EMPTY',
+          fontSize: 0.044,
+          fontColor: COLORS.CREAM,
+          anchorX: 'left'
+        });
+        this.scoreTxt = telCol.addRow({ weight: 0.20 }).addText({
+          text: 'SCORE: 0 PTS',
+          fontSize: 0.044,
+          fontColor: COLORS.MUSTARD_BRIGHT,
+          anchorX: 'left'
+        });
+        this.stageTxt = telCol.addRow({ weight: 0.20 }).addText({
+          text: 'STAGE Y: -0.45 M',
+          fontSize: 0.038,
+          fontColor: COLORS.CREAM,
+          anchorX: 'left'
+        });
+
+        // Right Interactive Controls Column (Generous Buttons, Clean Sans-Serif)
+        const ctrlCol = bodyRow.addCol({ weight: 0.50 });
+
+        this.engineBtn = ctrlCol.addRow({ weight: 0.25 }).addTextButton({
+          text: 'START ENGINES',
+          fontColor: COLORS.MAROON_DEEP,
+          backgroundColor: COLORS.MUSTARD_BRIGHT,
+          fontSize: 0.13
+        });
+        this.engineBtn.onTriggered = () => { this.unlockAudio(); this.toggleEngine(); };
+
+        // Row 2: Hover Assist + Music
+        const row2 = ctrlCol.addRow({ weight: 0.25 });
+        this.hoverBtn = row2.addCol({ weight: 0.50 }).addRow({ weight: 1.0 }).addTextButton({
+          text: this.config.hoverAssist ? 'HOVER: ON' : 'HOVER: OFF',
+          fontColor: COLORS.CREAM,
+          backgroundColor: COLORS.MAROON,
+          fontSize: 0.105
+        });
+        this.hoverBtn.onTriggered = () => { this.unlockAudio(); this.toggleHoverAssist(); };
+
+        this.musicBtn = row2.addCol({ weight: 0.50 }).addRow({ weight: 1.0 }).addTextButton({
+          text: 'MUSIC: OFF',
+          fontColor: COLORS.CREAM,
+          backgroundColor: COLORS.DARK_BTN,
+          fontSize: 0.105
+        });
+        this.musicBtn.onTriggered = () => { this.unlockAudio(); this.toggleMusic(); };
+
+        // Row 3: Stage Height Up / Down
+        const row3 = ctrlCol.addRow({ weight: 0.25 });
+        const upBtn = row3.addCol({ weight: 0.50 }).addRow({ weight: 1.0 }).addTextButton({
+          text: 'STAGE +10CM',
+          fontColor: COLORS.MAROON_DEEP,
+          backgroundColor: COLORS.CREAM,
+          fontSize: 0.105
+        });
+        upBtn.onTriggered = () => { this.unlockAudio(); this.adjustStageHeight(0.10); };
+
+        const downBtn = row3.addCol({ weight: 0.50 }).addRow({ weight: 1.0 }).addTextButton({
+          text: 'STAGE -10CM',
+          fontColor: COLORS.MAROON_DEEP,
+          backgroundColor: COLORS.CREAM,
+          fontSize: 0.105
+        });
+        downBtn.onTriggered = () => { this.unlockAudio(); this.adjustStageHeight(-0.10); };
+
+        // Row 4: Recenter (Orientation Recovery) + Optics Mode (XREAL Aura / Passthrough)
+        const row4 = ctrlCol.addRow({ weight: 0.25 });
+        const recenterBtn = row4.addCol({ weight: 0.50 }).addRow({ weight: 1.0 }).addTextButton({
+          text: 'RECENTER VIEW',
+          fontColor: COLORS.MUSTARD_BRIGHT,
+          backgroundColor: COLORS.DARK_BTN,
+          fontSize: 0.10
+        });
+        recenterBtn.onTriggered = () => { this.unlockAudio(); this.recenterExperience(); };
+
+        this.opticsBtn = row4.addCol({ weight: 0.50 }).addRow({ weight: 1.0 }).addTextButton({
+          text: isOptical ? 'XREAL AURA' : 'PASSTHROUGH',
+          fontColor: COLORS.CREAM,
+          backgroundColor: COLORS.DARK_BTN,
+          fontSize: 0.10
+        });
+        this.opticsBtn.onTriggered = () => { this.unlockAudio(); this.toggleOpticsMode(); };
+
+        // Bottom Status & Prompt Row (Short, crisp lines for fast reading)
+        this.alertTxt = grid.addRow({ weight: 0.20 }).addText({
+          text: 'STADIA A / ENTER: ENGINE  |  L-STICK: LIFT  |  R-STICK: FLY  |  D-PAD: STAGE',
+          fontSize: 0.030,
+          fontColor: COLORS.CREAM
+        });
+
+        this.cockpitPanel.updateLayouts();
+      }
+
+      positionPanelInComfortZone(origin, forwardFlat) {
+        if (!this.cockpitPanel) return;
+        const rightFlat = new THREE.Vector3().crossVectors(forwardFlat, new THREE.Vector3(0, 1, 0)).normalize();
+        // 1.55m forward, slightly left (-0.68m) so center sightline to helipad stays unobstructed, -0.08m slight downward gaze
+        const pos = origin.clone()
+          .addScaledVector(forwardFlat, 1.55)
+          .addScaledVector(rightFlat, -0.68);
+        pos.y = origin.y - 0.08;
+        this.cockpitPanel.position.copy(pos);
+        this.cockpitPanel.lookAt(origin.x, origin.y - 0.02, origin.z);
+      }
+
+      // =======================================================================
+      // Deploy Helipad, Helicopter, Depth-Perception Guides & Missions
+      // =======================================================================
+      deployBase(position) {
+        this.isPlaced = true;
+        this.stageGroup.clear();
+        this.rotorMeshes = [];
+
+        // 1. Helipad
+        this.helipad = this.rawPadModel.clone();
+        this.helipad.position.copy(position);
+        this.stageGroup.add(this.helipad);
+
+        // Landing zone feedback halo (glows green/gold when carrying cargo near pad)
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: COLORS.MUSTARD_BRIGHT,
+          transparent: true,
+          opacity: 0.45,
+          side: THREE.DoubleSide
+        });
+        this.padHalo = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.33, 40), haloMat);
+        this.padHalo.rotation.x = -Math.PI / 2;
+        this.padHalo.position.set(position.x, position.y + 0.015, position.z);
+        this.stageGroup.add(this.padHalo);
+
+        // Soft AR flight boundary ring on stage floor (visible when approaching edge)
+        const boundsMat = new THREE.MeshBasicMaterial({
+          color: COLORS.MUSTARD,
+          transparent: true,
+          opacity: 0.14,
+          side: THREE.DoubleSide
+        });
+        this.boundsRing = new THREE.Mesh(
+          new THREE.RingGeometry(PHYSICS.BOUNDS_RADIUS - 0.04, PHYSICS.BOUNDS_RADIUS, 64),
+          boundsMat
+        );
+        this.boundsRing.rotation.x = -Math.PI / 2;
+        this.boundsRing.position.set(position.x, position.y + 0.008, position.z);
+        this.stageGroup.add(this.boundsRing);
+
+        // 2. Helicopter container (outer = position + yaw, inner = cyclic pitch/roll tilt)
+        this.helicopter = new THREE.Group();
+        this.helicopter.position.set(position.x, position.y + 0.025, position.z);
+
+        this.heliTiltGroup = new THREE.Group();
+        const heliVisual = this.rawHeliModel.clone();
+        this.heliTiltGroup.add(heliVisual);
+        this.helicopter.add(this.heliTiltGroup);
+
+        // Find rotor submeshes ON THE CLONED INSTANCE (fixes v1.15 clone rotor bug!)
+        heliVisual.traverse((node) => {
+          const n = (node.name || '').toLowerCase();
+          if (n.includes('rotor') || n.includes('propeller') || n.includes('blade')) {
+            this.rotorMeshes.push({
+              node,
+              axis: n.includes('tail') ? 'x' : 'y'
+            });
+          }
+        });
+
+        // Subtle high-speed rotor blur disc (ensures visible rotor spin even if GLB merges blades)
+        const blurDisc = new THREE.Mesh(
+          new THREE.RingGeometry(0.03, PHYSICS.TARGET_HELI_SPAN * 0.48, 32),
+          new THREE.MeshBasicMaterial({
+            color: COLORS.CREAM,
+            transparent: true,
+            opacity: 0.0,
+            side: THREE.DoubleSide
+          })
+        );
+        blurDisc.rotation.x = -Math.PI / 2;
+        blurDisc.position.y = 0.185;
+        this.rotorBlurDisc = blurDisc;
+        this.heliTiltGroup.add(blurDisc);
+
+        // Underslung visible cargo indicator (shows carried package/survivor visually!)
+        this.underslungCargo = new THREE.Group();
+        const cable = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.0025, 0.0025, 0.09, 6),
+          new THREE.MeshBasicMaterial({ color: COLORS.CREAM })
+        );
+        cable.position.y = -0.045;
+        const loadMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.065, 0.065, 0.065),
+          new THREE.MeshStandardMaterial({ color: COLORS.MUSTARD_BRIGHT, emissive: COLORS.MAROON, emissiveIntensity: 0.4 })
+        );
+        loadMesh.position.y = -0.10;
+        this.underslungCargo.add(cable, loadMesh);
+        this.underslungCargo.visible = false;
+        this.helicopter.add(this.underslungCargo);
+
+        // 3D Waypoint Guidance Arrow floating above helicopter (Visual cue paired with audio)
+        this.waypointArrow = new THREE.Group();
+        this.waypointArrow.position.y = 0.27;
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.024, 0.07, 12),
+          new THREE.MeshBasicMaterial({ color: COLORS.SIGNAL_OK })
+        );
+        cone.rotation.x = Math.PI / 2; // Point along +Z local so lookAt aligns cleanly
+        this.waypointArrow.add(cone);
+        this.waypointArrowMesh = cone;
+        this.helicopter.add(this.waypointArrow);
+
+        this.stageGroup.add(this.helicopter);
+
+        // 3. Vertical Altitude Laser Tether + Ground Shadow Reticle (Critical for AR 3D depth judgment)
+        const beamGeo = new THREE.CylinderGeometry(0.0025, 0.0025, 1.0, 6);
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: COLORS.MUSTARD_BRIGHT,
+          transparent: true,
+          opacity: 0.55
+        });
+        this.altitudeBeam = new THREE.Mesh(beamGeo, beamMat);
+        this.stageGroup.add(this.altitudeBeam);
+
+        this.groundReticle = new THREE.Mesh(
+          new THREE.RingGeometry(0.055, 0.085, 24),
+          new THREE.MeshBasicMaterial({
+            color: COLORS.MUSTARD_BRIGHT,
+            transparent: true,
+            opacity: 0.72,
+            side: THREE.DoubleSide
+          })
+        );
+        this.groundReticle.rotation.x = -Math.PI / 2;
+        this.stageGroup.add(this.groundReticle);
+
+        // 4. Spawn Mission Objectives
+        this.spawnMissions(position);
+
+        this.setAlert(
+          this.config.preferAR
+            ? 'AUTO-DEPLOYED. TAP START AR AT BOTTOM (IF IN HEADSET) OR PRESS START ENGINES.'
+            : 'READY ON PAD. PRESS START ENGINES (ENTER / STADIA A) TO LAUNCH.',
+          COLORS.MUSTARD_BRIGHT
+        );
+        if (this.stageTxt) this.stageTxt.setText(`STAGE Y: ${position.y.toFixed(2)} M`);
+      }
+
+      spawnMissions(centerPos) {
+        this.packages.forEach((p) => this.stageGroup.remove(p));
+        this.npcs.forEach((n) => this.stageGroup.remove(n));
+        this.packages = [];
+        this.npcs = [];
+
+        // 2 Cargo Crates in comfortable forward/side arc (0.85m - 2.1m from pad)
+        for (let i = 0; i < 2; i++) {
+          const theta = (Math.random() * Math.PI * 1.4) - Math.PI * 0.7 + Math.PI; // favor visible space
+          const radius = 0.85 + Math.random() * 1.25;
+
+          const pkgGroup = new THREE.Group();
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(0.11, 0.11, 0.11),
+            new THREE.MeshStandardMaterial({ color: COLORS.CREAM, roughness: 0.5 })
+          );
+          const strap1 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.116, 0.116, 0.022),
+            new THREE.MeshBasicMaterial({ color: COLORS.MAROON })
+          );
+          const strap2 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.022, 0.116, 0.116),
+            new THREE.MeshBasicMaterial({ color: COLORS.MUSTARD_BRIGHT })
+          );
+          const beaconBeam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.004, 0.015, 0.35, 8),
+            new THREE.MeshBasicMaterial({ color: COLORS.MUSTARD_BRIGHT, transparent: true, opacity: 0.35 })
+          );
+          beaconBeam.position.y = 0.22;
+          pkgGroup.add(box, strap1, strap2, beaconBeam);
+
+          const baseY = centerPos.y + 0.065;
+          pkgGroup.position.set(
+            centerPos.x + Math.cos(theta) * radius,
+            baseY,
+            centerPos.z + Math.sin(theta) * radius
+          );
+          pkgGroup.userData = { baseY, kind: 'PACKAGE' };
+          this.stageGroup.add(pkgGroup);
+          this.packages.push(pkgGroup);
+        }
+
+        // 1 Survivor Rescue Beacon
+        const sTheta = Math.random() * Math.PI * 2;
+        const sRadius = 1.0 + Math.random() * 1.2;
+        const npcGroup = new THREE.Group();
+        const pillar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.014, 0.042, 0.16, 12),
+          new THREE.MeshStandardMaterial({ color: COLORS.MUSTARD_BRIGHT, emissive: COLORS.MUSTARD, emissiveIntensity: 0.3 })
+        );
+        const auraRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.075, 0.011, 8, 24),
+          new THREE.MeshBasicMaterial({ color: COLORS.SIGNAL_OK })
+        );
+        auraRing.rotation.x = Math.PI / 2;
+        const skyBeacon = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.004, 0.018, 0.42, 8),
+          new THREE.MeshBasicMaterial({ color: COLORS.SIGNAL_OK, transparent: true, opacity: 0.38 })
+        );
+        skyBeacon.position.y = 0.24;
+        npcGroup.add(pillar, auraRing, skyBeacon);
+
+        const npcBaseY = centerPos.y + 0.08;
+        npcGroup.position.set(
+          centerPos.x + Math.cos(sTheta) * sRadius,
+          npcBaseY,
+          centerPos.z + Math.sin(sTheta) * sRadius
+        );
+        npcGroup.userData = { baseY: npcBaseY, kind: 'SURVIVOR' };
+        this.stageGroup.add(npcGroup);
+        this.npcs.push(npcGroup);
+      }
+
+      // =======================================================================
+      // Orientation Recovery — One-Action Recenter (W3C WAI / XAUR Guideline #4)
+      // =======================================================================
+      recenterExperience(silent = false) {
+        if (!this.isPlaced || !this.helipad) return;
+        const camPos = new THREE.Vector3();
+        const camDir = new THREE.Vector3();
+        xb.core.camera.getWorldPosition(camPos);
+        xb.core.camera.getWorldDirection(camDir);
+        camDir.y = 0;
+        if (camDir.lengthSq() < 0.001) camDir.set(0, 0, -1);
+        camDir.normalize();
+
+        // Compute delta to move entire stage cleanly 1.55m ahead of current gaze
+        const targetPadPos = camPos.clone().addScaledVector(camDir, 1.55);
+        targetPadPos.y = camPos.y - 0.45;
+        const delta = targetPadPos.clone().sub(this.helipad.position);
+
+        this.helipad.position.add(delta);
+        this.padHalo?.position.add(delta);
+        this.boundsRing?.position.add(delta);
+        this.helicopter?.position.add(delta);
+        this.packages.forEach((p) => { p.position.add(delta); p.userData.baseY += delta.y; });
+        this.npcs.forEach((n) => { n.position.add(delta); n.userData.baseY += delta.y; });
+
+        this.positionPanelInComfortZone(camPos, camDir);
+
+        if (this.stageTxt) this.stageTxt.setText(`STAGE Y: ${this.helipad.position.y.toFixed(2)} M`);
+        if (!silent) {
+          this.beep(660, 0.14);
+          this.setAlert('STAGE & HUD RECENTERED IN FRONT OF YOU.', COLORS.SIGNAL_OK);
+        }
+        this.syncCompanionHud(true);
+      }
+
+      adjustStageHeight(offset) {
+        if (!this.isPlaced || !this.helipad) return;
+        this.beep(offset > 0 ? 520 : 390, 0.10);
+
+        this.helipad.position.y += offset;
+        if (this.padHalo) this.padHalo.position.y += offset;
+        if (this.boundsRing) this.boundsRing.position.y += offset;
+        if (this.helicopter) this.helicopter.position.y += offset;
+        this.packages.forEach((pkg) => { pkg.position.y += offset; pkg.userData.baseY += offset; });
+        this.npcs.forEach((npc) => { npc.position.y += offset; npc.userData.baseY += offset; });
+
+        if (this.stageTxt) this.stageTxt.setText(`STAGE Y: ${this.helipad.position.y.toFixed(2)} M`);
+        this.setAlert(`STAGE HEIGHT ADJUSTED: ${offset > 0 ? '+' : ''}${Math.round(offset * 100)} CM`, COLORS.MUSTARD_BRIGHT);
+        this.syncCompanionHud(true);
+      }
+
+      toggleHoverAssist() {
+        this.config.hoverAssist = !this.config.hoverAssist;
+        this.beep(this.config.hoverAssist ? 700 : 420, 0.12);
+        if (this.hoverBtn) {
+          this.hoverBtn.setText(this.config.hoverAssist ? 'HOVER: ON' : 'HOVER: OFF');
+          this.hoverBtn.setBackgroundColor(this.config.hoverAssist ? COLORS.MAROON : COLORS.DARK_BTN);
+        }
+        this.setAlert(
+          this.config.hoverAssist
+            ? 'HOVER STABILIZER ON: ALTITUDE HOLDS AUTOMATICALLY.'
+            : 'MANUAL COLLECTIVE MODE: MAINTAIN LIFT STICK TO STAY ALOFT.',
+          COLORS.MUSTARD_BRIGHT
+        );
+        this.syncCompanionHud(true);
+      }
+
+      toggleOpticsMode() {
+        this.config.optics = this.config.optics === 'optical' ? 'passthrough' : 'optical';
+        this.beep(580, 0.10);
+        this.applyOpticsVisuals();
+        this.setAlert(
+          this.config.optics === 'optical'
+            ? 'OPTICAL AR MODE (XREAL AURA): HIGH-CONTRAST TRANSPARENT HUD.'
+            : 'PASSTHROUGH MODE (GALAXY XR / QUEST): FROSTED DARK HUD.',
+          COLORS.SIGNAL_OK
+        );
+        this.syncCompanionHud(true);
+      }
+
+      applyOpticsVisuals() {
+        const isOptical = this.config.optics === 'optical';
+        document.body.classList.toggle('optical-ar', isOptical);
+        if (this.opticsBtn) {
+          this.opticsBtn.setText(isOptical ? 'XREAL AURA' : 'PASSTHROUGH');
+        }
+        if (this.cockpitPanel && typeof this.cockpitPanel.setBackgroundColor === 'function') {
+          try {
+            this.cockpitPanel.setBackgroundColor(isOptical ? COLORS.OPTICAL_BG : COLORS.DARK_FROST);
+          } catch (e) { /* panel style fallback */ }
+        }
+      }
+
+      toggleReducedMotion() {
+        this.config.reducedMotion = !this.config.reducedMotion;
+        this.beep(460, 0.08);
+        this.applyMotionPreference();
+        this.syncCompanionHud(true);
+      }
+
+      applyMotionPreference() {
+        document.body.classList.toggle('reduced-motion', this.config.reducedMotion);
+      }
+
+      toggleEngine() {
+        if (!this.isPlaced || this.isRepairing) return;
+        this.unlockAudio();
+
+        if (!this.isEngaged) {
+          this.isEngaged = true;
+          if (this.engineBtn) {
+            this.engineBtn.setText('SHUTDOWN ENGINE');
+            this.engineBtn.setBackgroundColor(COLORS.MAROON);
+            this.engineBtn.setFontColor(COLORS.CREAM);
+          }
+          this.setAlert('ENGINES SPOOLING UP. LIFT STICK / W TO TAKE OFF.', COLORS.SIGNAL_OK);
+          this.beep(580, 0.22);
+
+          if (this.heliSoundLoaded && !this.heliSound.isPlaying) {
+            this.heliSound.play();
+          } else if (!this.heliSoundLoaded) {
+            this.synthRotor.start();
+          }
+        } else {
+          const alt = this.helicopter ? this.helicopter.position.y - this.helipad.position.y : 0;
+          if (alt > 0.08) {
+            this.setAlert('LAND ON SURFACE BEFORE SHUTTING DOWN ENGINES!', COLORS.ALERT_CORAL);
+            this.beep(220, 0.28);
+          } else {
+            this.isEngaged = false;
+            if (this.engineBtn) {
+              this.engineBtn.setText('START ENGINES');
+              this.engineBtn.setBackgroundColor(COLORS.MUSTARD_BRIGHT);
+              this.engineBtn.setFontColor(COLORS.MAROON_DEEP);
+            }
+            this.setAlert('ENGINES COLD. SECURED ON HELIPAD.', COLORS.CREAM);
+            this.beep(310, 0.22);
+          }
+        }
+        this.syncCompanionHud(true);
+      }
+
+      toggleMusic() {
+        this.unlockAudio();
+        if (!this.bgMusicLoaded) {
+          this.setAlert('MUSIC TRACK STILL LOADING OR BLOCKED OFFLINE.', COLORS.MUSTARD_BRIGHT);
+          this.beep(340, 0.12);
+          return;
+        }
+        if (this.bgMusic.isPlaying) {
+          this.bgMusic.pause();
+          if (this.musicBtn) {
+            this.musicBtn.setText('MUSIC: OFF');
+            this.musicBtn.setBackgroundColor(COLORS.DARK_BTN);
+          }
+          this.setAlert('BACKGROUND MUSIC PAUSED.', COLORS.CREAM);
+        } else {
+          this.bgMusic.play();
+          this.bgMusic.setVolume(0.28);
+          if (this.musicBtn) {
+            this.musicBtn.setText('MUSIC: ON');
+            this.musicBtn.setBackgroundColor(COLORS.MAROON);
+          }
+          this.setAlert('VIETNAM THEME PLAYING.', COLORS.MUSTARD_BRIGHT);
+        }
+        this.syncCompanionHud(true);
+      }
+
+      setAlert(msg, color = COLORS.CREAM) {
+        if (this.lastAlertMessage === msg) return;
+        this.lastAlertMessage = msg;
+        if (this.alertTxt) {
+          this.alertTxt.setText(msg);
+          this.alertTxt.setFontColor(color);
+        }
+        const el = document.getElementById('hud-alert');
+        if (el) el.textContent = msg;
+        announceSR(msg);
+      }
+
+      beep(freq = 440, duration = 0.12) {
+        if (!this.soundEnabled) return;
+        try {
+          const ctx = THREE.AudioContext.getContext();
+          if (!ctx) return;
+          if (ctx.state === 'suspended') ctx.resume();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+          osc.start();
+          osc.stop(ctx.currentTime + duration);
+        } catch (e) { /* audio gesture guard */ }
+      }
+
+      // =======================================================================
+      // Multimodal Input Polling (Stadia BT + XR Controllers + Keyboard)
+      // =======================================================================
+      getControls() {
+        const input = { lift: 0, roll: 0, pitch: 0, yaw: 0 };
+        let sourceLabel = 'Keyboard / Mouse';
+
+        // 1. Keyboard fallback
+        if (this.keyboardInput['KeyW'] || this.keyboardInput['Space']) input.lift += 1.0;
+        if (this.keyboardInput['KeyS'] || this.keyboardInput['ShiftLeft'] || this.keyboardInput['ShiftRight']) input.lift -= 1.0;
+        if (this.keyboardInput['ArrowUp'] || this.keyboardInput['KeyI']) input.pitch += 1.0;
+        if (this.keyboardInput['ArrowDown'] || this.keyboardInput['KeyK']) input.pitch -= 1.0;
+        if (this.keyboardInput['ArrowLeft'] || this.keyboardInput['KeyJ']) input.roll -= 1.0;
+        if (this.keyboardInput['ArrowRight'] || this.keyboardInput['KeyL']) input.roll += 1.0;
+        if (this.keyboardInput['KeyQ'] || this.keyboardInput['KeyA']) input.yaw -= 1.0;
+        if (this.keyboardInput['KeyE'] || this.keyboardInput['KeyD']) input.yaw += 1.0;
+
+        // 2. Native XR Controllers (if present)
+        const controllers = xb.core.input?.controllers || [];
+        for (const ctrl of controllers) {
+          const gp = ctrl.gamepad;
+          if (gp && gp.axes && gp.axes.length >= 2) {
+            sourceLabel = 'XR Controllers';
+            const ax0 = Math.abs(gp.axes[0]) > 0.15 ? gp.axes[0] : 0;
+            const ax1 = Math.abs(gp.axes[1]) > 0.15 ? gp.axes[1] : 0;
+            if (ctrl.userData?.handedness === 'left') {
+              if (ax1) input.lift = -ax1;
+              if (ax0) input.yaw = ax0;
+            } else if (ctrl.userData?.handedness === 'right') {
+              if (ax1) input.pitch = -ax1;
+              if (ax0) input.roll = ax0;
+            }
+          }
+        }
+
+        // 3. Bluetooth Gamepad (Stadia / Xbox / PlayStation via Gamepad API)
+        const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+        for (const gp of gamepads) {
+          if (!gp) continue;
+          sourceLabel = gp.id.substring(0, 22).toUpperCase();
+
+          const dz = (v) => (Math.abs(v || 0) > 0.15 ? v : 0);
+          const liftAxis = dz(gp.axes[1]);
+          const rollAxis = dz(gp.axes.length > 2 ? gp.axes[2] : gp.axes[0]);
+          const pitchAxis = dz(gp.axes.length > 3 ? gp.axes[3] : 0);
+
+          if (liftAxis) input.lift = -liftAxis;
+          if (rollAxis) input.roll = rollAxis;
+          if (pitchAxis) input.pitch = -pitchAxis;
+
+          if (gp.buttons[4]?.pressed) input.yaw = -1.0; // L1
+          if (gp.buttons[5]?.pressed) input.yaw = 1.0;  // R1
+
+          // Edge-triggered Stadia / standard gamepad buttons
+          const edge = (pressed, key, fn) => {
+            if (pressed && !this.gpPrev[key]) {
+              this.unlockAudio();
+              fn();
+            }
+            this.gpPrev[key] = !!pressed;
+          };
+
+          edge(gp.buttons[0]?.pressed, 'a', () => this.toggleEngine());
+          edge(gp.buttons[1]?.pressed, 'b', () => this.toggleMusic());
+          edge(gp.buttons[2]?.pressed, 'x', () => this.toggleHoverAssist());
+          edge(gp.buttons[3]?.pressed, 'y', () => this.recenterExperience());
+          edge(gp.buttons[9]?.pressed, 'start', () => this.recenterExperience());
+          edge(gp.buttons[12]?.pressed, 'up', () => this.adjustStageHeight(0.10));
+          edge(gp.buttons[13]?.pressed, 'down', () => this.adjustStageHeight(-0.10));
+          break;
+        }
+
+        this.controllersFound = sourceLabel;
+        return input;
+      }
+
+      // =======================================================================
+      // Main Frame Loop (Delta-Time Normalized for 60 / 72 / 90 / 120 FPS)
+      // =======================================================================
+      update() {
+        const dt = Math.min(Math.max(xb.getDeltaTime() || 0.016, 0.001), 0.05);
+        const now = performance.now();
+
+        // Subtle idle animations on objectives (honors Reduced Motion guideline)
+        if (!this.config.reducedMotion) {
+          this.packages.forEach((pkg, idx) => {
+            if (!pkg.visible) return;
+            pkg.rotation.y += dt * 0.9;
+            pkg.position.y = pkg.userData.baseY + Math.sin(now * 0.0035 + idx) * 0.014;
+          });
+          this.npcs.forEach((npc) => {
+            if (!npc.visible) return;
+            npc.rotation.y -= dt * 1.1;
+            const ring = npc.children[1];
+            if (ring) ring.scale.setScalar(1.0 + Math.sin(now * 0.007) * 0.18);
+          });
+        }
+
+        if (!this.helicopter || !this.helipad || !this.isPlaced) return;
+
+        // Progressive repair timer (fixes v1.15 infinite setTimeout bug!)
+        if (this.isRepairing) {
+          this.repairTimer -= dt;
+          if (this.repairTimer <= 0) {
+            this.isRepairing = false;
+            this.health = 100;
+            this.helicopter.position.set(this.helipad.position.x, this.helipad.position.y + 0.025, this.helipad.position.z);
+            this.velocity.set(0, 0, 0);
+            this.setAlert('AIRFRAME REPAIRED (100%). READY FOR TAKEOFF.', COLORS.SIGNAL_OK);
+            this.beep(620, 0.18);
+          }
+          this.syncCompanionHud(false, now);
+          return;
+        }
+
+        const rawCtrl = this.getControls();
+        // Light temporal smoothing on inputs for jitter-free flight feel
+        const smoothK = 1 - Math.exp(-dt * 12);
+        this.smoothedInput.lift = THREE.MathUtils.lerp(this.smoothedInput.lift, rawCtrl.lift, smoothK);
+        this.smoothedInput.pitch = THREE.MathUtils.lerp(this.smoothedInput.pitch, rawCtrl.pitch, smoothK);
+        this.smoothedInput.roll = THREE.MathUtils.lerp(this.smoothedInput.roll, rawCtrl.roll, smoothK);
+        this.smoothedInput.yaw = THREE.MathUtils.lerp(this.smoothedInput.yaw, rawCtrl.yaw, smoothK);
+        const ctrl = this.smoothedInput;
+
+        const padY = this.helipad.position.y;
+        const groundY = padY + 0.025;
+        const alt = Math.max(0, this.helicopter.position.y - groundY);
+
+        // 1. Rotor spool & audio feedback
+        const targetRpm = this.isEngaged ? 24.0 : 0.0;
+        this.rotorSpeed = THREE.MathUtils.lerp(this.rotorSpeed, targetRpm, 1 - Math.exp(-dt * (this.isEngaged ? 2.2 : 1.4)));
+        const rpmRatio = THREE.MathUtils.clamp(this.rotorSpeed / 24.0, 0, 1);
+
+        if (this.heliSoundLoaded && this.soundEnabled) {
+          this.heliSound.setVolume(rpmRatio * 0.42);
+          this.heliSound.setPlaybackRate(0.62 + rpmRatio * 0.42);
+        } else if (this.soundEnabled) {
+          this.synthRotor.update(rpmRatio, rpmRatio > 0.04);
+        }
+
+        // Spin cloned rotor meshes + subtle motion blur disc
+        for (const r of this.rotorMeshes) {
+          if (r.axis === 'x') r.node.rotation.x += this.rotorSpeed * 1.8 * dt;
+          else r.node.rotation.y += this.rotorSpeed * dt;
+        }
+        if (this.rotorBlurDisc) {
+          this.rotorBlurDisc.material.opacity = rpmRatio > 0.35 ? (rpmRatio - 0.35) * 0.36 : 0;
+        }
+
+        // 2. Delta-Time Flight Physics
+        if (this.isEngaged && rpmRatio > 0.62) {
+          // Vertical dynamics (Hover Assist vs Manual Collective)
+          if (this.config.hoverAssist) {
+            this.velocity.y += ctrl.lift * PHYSICS.LIFT_ACCEL_ASSIST * dt;
+            this.velocity.y *= Math.exp(-PHYSICS.DAMPING_Y_ASSIST * dt);
+          } else {
+            const netVertical = (ctrl.lift > 0 ? ctrl.lift * PHYSICS.LIFT_ACCEL_MANUAL : ctrl.lift * 1.1) - PHYSICS.GRAVITY_MANUAL;
+            this.velocity.y += netVertical * dt;
+            this.velocity.y *= Math.exp(-PHYSICS.DAMPING_Y_MANUAL * dt);
+          }
+          this.velocity.y = THREE.MathUtils.clamp(this.velocity.y, -PHYSICS.MAX_SPEED_Y, PHYSICS.MAX_SPEED_Y);
+
+          // Yaw rotation
+          this.heliYaw -= ctrl.yaw * PHYSICS.YAW_RATE * dt;
+          this.helicopter.rotation.y = this.heliYaw;
+
+          // Visual cyclic pitch/roll tilt on inner group
+          const maxTilt = this.config.reducedMotion ? 0.14 : 0.32;
+          this.heliTiltGroup.rotation.x = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.x, -ctrl.pitch * maxTilt, 1 - Math.exp(-dt * 8));
+          this.heliTiltGroup.rotation.z = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.z, -ctrl.roll * maxTilt, 1 - Math.exp(-dt * 8));
+
+          // Forward & right vectors in helicopter heading frame (-Z is forward)
+          const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.heliYaw);
+          const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.heliYaw);
+
+          this.velocity.addScaledVector(fwd, ctrl.pitch * PHYSICS.CYCLIC_ACCEL * dt);
+          this.velocity.addScaledVector(right, ctrl.roll * PHYSICS.CYCLIC_ACCEL * dt);
+
+          // Horizontal aerodynamic drag
+          const dragXZ = Math.exp(-PHYSICS.DAMPING_XZ * dt);
+          this.velocity.x *= dragXZ;
+          this.velocity.z *= dragXZ;
+
+          // Clamp horizontal speed
+          const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+          if (horizSpeed > PHYSICS.MAX_SPEED_XZ) {
+            const s = PHYSICS.MAX_SPEED_XZ / horizSpeed;
+            this.velocity.x *= s;
+            this.velocity.z *= s;
+          }
+
+          // Integrate position
+          this.helicopter.position.addScaledVector(this.velocity, dt);
+
+          // Soft AR Play Bounds (keeps helicopter safely inside physical room)
+          const dx = this.helicopter.position.x - this.helipad.position.x;
+          const dz = this.helicopter.position.z - this.helipad.position.z;
+          const horizDist = Math.hypot(dx, dz);
+          if (this.boundsRing) {
+            this.boundsRing.material.opacity = horizDist > PHYSICS.BOUNDS_RADIUS * 0.78 ? 0.55 : 0.14;
+          }
+          if (horizDist > PHYSICS.BOUNDS_RADIUS) {
+            const pull = (horizDist - PHYSICS.BOUNDS_RADIUS) * 4.5 * dt;
+            this.velocity.x -= (dx / horizDist) * pull;
+            this.velocity.z -= (dz / horizDist) * pull;
+            this.setAlert('AR FLIGHT BOUNDARY REACHED — STEER BACK TOWARD PAD.', COLORS.MUSTARD_BRIGHT);
+          }
+
+          // Ceiling clamp
+          const maxY = groundY + PHYSICS.BOUNDS_HEIGHT;
+          if (this.helicopter.position.y > maxY) {
+            this.helicopter.position.y = maxY;
+            if (this.velocity.y > 0) this.velocity.y = 0;
+          }
+
+          // Ground landing & crash detection
+          if (this.helicopter.position.y <= groundY) {
+            const impactVy = this.velocity.y;
+            this.helicopter.position.y = groundY;
+            this.velocity.y = Math.max(0, this.velocity.y);
+            this.velocity.x *= 0.85;
+            this.velocity.z *= 0.85;
+
+            if (impactVy < PHYSICS.CRASH_SPEED_Y) {
+              const dmg = Math.min(45, Math.round(Math.abs(impactVy - PHYSICS.CRASH_SPEED_Y) * 42 + 12));
+              this.health = Math.max(0, this.health - dmg);
+              this.beep(130, 0.32);
+              this.setAlert(`HARD LANDING! AIRFRAME STRESS -${dmg}%`, COLORS.ALERT_CORAL);
+              this.velocity.set(0, 0, 0);
+            }
+          }
+        } else {
+          // Grounded standby
+          this.helicopter.position.y = THREE.MathUtils.lerp(this.helicopter.position.y, groundY, 1 - Math.exp(-dt * 8));
+          this.heliTiltGroup.rotation.x = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.x, 0, 1 - Math.exp(-dt * 8));
+          this.heliTiltGroup.rotation.z = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.z, 0, 1 - Math.exp(-dt * 8));
+          this.velocity.set(0, 0, 0);
+        }
+
+        // 3. Update Depth-Perception Altitude Beam, Ground Reticle & Waypoint Arrow
+        this.updateSpatialGuides(padY, alt, now);
+
+        // 4. Mission Pickups & Delivery
+        this.processMissions(alt);
+
+        // 5. Damage / Repair Check
+        if (this.health <= 0 && !this.isRepairing) {
+          this.isRepairing = true;
+          this.repairTimer = 4.5;
+          this.isEngaged = false;
+          this.velocity.set(0, 0, 0);
+          if (this.engineBtn) {
+            this.engineBtn.setText('REPAIRING...');
+            this.engineBtn.setBackgroundColor(COLORS.DARK_BTN);
+            this.engineBtn.setFontColor(COLORS.ALERT_CORAL);
+          }
+          this.beep(110, 0.55);
+          this.setAlert('CRITICAL DAMAGE — AUTO-REPAIRING ON HELIPAD (4.5s)...', COLORS.ALERT_CORAL);
+        }
+
+        // 6. Telemetry Sync
+        this.updateSpatialHudText(alt);
+        this.syncCompanionHud(false, now);
+      }
+
+      updateSpatialGuides(padY, alt, now) {
+        const hx = this.helicopter.position.x;
+        const hy = this.helicopter.position.y;
+        const hz = this.helicopter.position.z;
+
+        // Ground shadow reticle directly beneath helicopter
+        if (this.groundReticle) {
+          this.groundReticle.position.set(hx, padY + 0.012, hz);
+          const overPad = Math.hypot(hx - this.helipad.position.x, hz - this.helipad.position.z) < PHYSICS.DELIVERY_RADIUS;
+          this.groundReticle.material.color.set(
+            this.activeCargo && overPad ? COLORS.SIGNAL_OK : COLORS.MUSTARD_BRIGHT
+          );
+        }
+
+        // Vertical altitude tether line from ground reticle to helicopter skids
+        if (this.altitudeBeam) {
+          const beamLen = Math.max(0.01, hy - padY);
+          this.altitudeBeam.visible = alt > 0.03;
+          this.altitudeBeam.scale.set(1, beamLen, 1);
+          this.altitudeBeam.position.set(hx, padY + beamLen * 0.5, hz);
+        }
+
+        // Helipad Halo pulse when ready for delivery
+        if (this.padHalo) {
+          if (this.activeCargo) {
+            this.padHalo.material.color.set(COLORS.SIGNAL_OK);
+            this.padHalo.material.opacity = this.config.reducedMotion ? 0.75 : 0.45 + Math.sin(now * 0.008) * 0.30;
+          } else {
+            this.padHalo.material.color.set(COLORS.MUSTARD_BRIGHT);
+            this.padHalo.material.opacity = 0.35;
+          }
+        }
+
+        // Underslung visible cargo toggle
+        if (this.underslungCargo) {
+          this.underslungCargo.visible = !!this.activeCargo;
+        }
+
+        // 3D Waypoint Guidance Arrow (points to Helipad when carrying cargo, or nearest objective otherwise)
+        if (this.waypointArrow) {
+          let targetPos = null;
+          if (this.activeCargo) {
+            targetPos = this.helipad.position;
+            this.waypointArrowMesh.material.color.set(COLORS.SIGNAL_OK);
+          } else {
+            let bestDist = Infinity;
+            for (const obj of [...this.packages, ...this.npcs]) {
+              if (!obj.visible) continue;
+              const d = this.helicopter.position.distanceTo(obj.position);
+              if (d < bestDist) {
+                bestDist = d;
+                targetPos = obj.position;
+              }
+            }
+            this.waypointArrowMesh.material.color.set(COLORS.MUSTARD_BRIGHT);
+          }
+
+          if (targetPos) {
+            this.waypointArrow.visible = true;
+            this.waypointArrow.lookAt(targetPos.x, hy + 0.27, targetPos.z);
+          } else {
+            this.waypointArrow.visible = false;
+          }
+        }
+      }
+
+      processMissions(alt) {
+        const heliPos = this.helicopter.position;
+
+        // Pickup check (packages & survivor)
+        if (!this.activeCargo) {
+          for (const pkg of this.packages) {
+            if (pkg.visible && heliPos.distanceTo(pkg.position) < PHYSICS.PICKUP_RANGE) {
+              pkg.visible = false;
+              this.activeCargo = 'PACKAGE';
+              this.beep(880, 0.20);
+              this.setAlert('CARGO CRATE SECURED! FOLLOW CYAN ARROW BACK TO HELIPAD.', COLORS.SIGNAL_OK);
+              this.syncCompanionHud(true);
+              break;
+            }
+          }
+        }
+
+        if (!this.activeCargo) {
+          for (const npc of this.npcs) {
+            if (npc.visible && heliPos.distanceTo(npc.position) < PHYSICS.PICKUP_RANGE) {
+              npc.visible = false;
+              this.activeCargo = 'SURVIVOR';
+              this.beep(960, 0.24);
+              this.setAlert('SURVIVOR EXTRACTED! RETURN TO HOME HELIPAD TO DELIVER.', COLORS.SIGNAL_OK);
+              this.syncCompanionHud(true);
+              break;
+            }
+          }
+        }
+
+        // Delivery check at home helipad
+        if (this.activeCargo) {
+          const horizDist = Math.hypot(
+            heliPos.x - this.helipad.position.x,
+            heliPos.z - this.helipad.position.z
+          );
+          if (horizDist < PHYSICS.DELIVERY_RADIUS && alt < PHYSICS.DELIVERY_MAX_ALT) {
+            const pts = this.activeCargo === 'SURVIVOR' ? 150 : 100;
+            this.score += pts;
+            this.deliveries += 1;
+            const kind = this.activeCargo;
+            this.activeCargo = null;
+
+            this.beep(1046, 0.30);
+            this.setAlert(`${kind} DELIVERED! +${pts} PTS (TOTAL: ${this.score} PTS)`, COLORS.SIGNAL_OK);
+
+            // Respawn wave only once all objectives in current wave are delivered
+            const remaining = [...this.packages, ...this.npcs].some((o) => o.visible);
+            if (!remaining) {
+              this.spawnMissions(this.helipad.position);
+              this.setAlert(`WAVE CLEARED! NEW OBJECTIVES DEPLOYED (+${pts} PTS).`, COLORS.MUSTARD_BRIGHT);
+            }
+            this.syncCompanionHud(true);
+          }
+        }
+      }
+
+      updateSpatialHudText(alt) {
+        if (!this.cockpitPanel) return;
+
+        // Airframe health with guaranteed high-contrast semantic colors (never maroon-on-maroon!)
+        const hp = Math.round(this.health);
+        this.healthTxt.setText(this.isRepairing ? `REPAIRING: ${Math.ceil(this.repairTimer)}s` : `AIRFRAME: ${hp}%`);
+        if (hp > 60) this.healthTxt.setFontColor(COLORS.SIGNAL_OK);
+        else if (hp > 25) this.healthTxt.setFontColor(COLORS.MUSTARD_BRIGHT);
+        else this.healthTxt.setFontColor(COLORS.ALERT_CORAL);
+
+        this.altTxt.setText(alt > 0.03 ? `ALTITUDE: ${(alt * 3.2808).toFixed(1)} FT` : 'ALTITUDE: GROUNDED');
+        this.cargoTxt.setText(`CARGO BAY: ${this.activeCargo || 'EMPTY'}`);
+        this.cargoTxt.setFontColor(this.activeCargo ? COLORS.SIGNAL_OK : COLORS.CREAM);
+        this.scoreTxt.setText(`SCORE: ${this.score} PTS`);
+      }
+
+      syncCompanionHud(force = false, now = performance.now()) {
+        if (!force && now - this.lastHudSync < 140) return;
+        this.lastHudSync = now;
+
+        const setTxt = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && el.textContent !== val) el.textContent = val;
+        };
+
+        const alt = this.helicopter && this.helipad
+          ? Math.max(0, this.helicopter.position.y - (this.helipad.position.y + 0.025))
+          : 0;
+
+        setTxt('hud-input-status', `Input: ${this.controllersFound}`);
+        setTxt('hud-health', this.isRepairing ? `Repair (${Math.ceil(this.repairTimer)}s)` : `${Math.round(this.health)}%`);
+        const healthEl = document.getElementById('hud-health');
+        if (healthEl) {
+          healthEl.style.color = this.health > 60 ? COLORS.SIGNAL_OK : (this.health > 25 ? COLORS.MUSTARD_BRIGHT : COLORS.ALERT_CORAL);
+        }
+
+        setTxt('hud-alt', alt > 0.03 ? `${(alt * 3.2808).toFixed(1)} ft` : 'GROUNDED');
+        setTxt('hud-cargo', this.activeCargo || 'EMPTY');
+        setTxt('hud-score', `${this.score} PTS · ${this.deliveries}x`);
+        if (this.helipad) setTxt('hud-stage-y', `Stage Y: ${this.helipad.position.y.toFixed(2)} m`);
+        setTxt('hud-assets-badge', `Models: ${this.assetStatus.heli}/${this.assetStatus.pad}`);
+
+        setTxt('hud-btn-engine', this.isEngaged ? 'Shutdown Engine' : 'Start Engines');
+        setTxt('hud-btn-hover', this.config.hoverAssist ? 'Hover: ON' : 'Hover: OFF');
+        setTxt('hud-btn-music', this.bgMusic?.isPlaying ? 'Music: ON' : 'Music: OFF');
+        setTxt('hud-btn-optics', this.config.optics === 'optical' ? 'Optics: XREAL Aura' : 'Optics: Passthrough');
+        setTxt('hud-btn-motion', this.config.reducedMotion ? 'Motion: Reduced' : 'Motion: Full');
+      }
+    }
+
+    // =========================================================================
+    // Bootstrap & Launch Portal Lifecycle
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', async () => {
+      const gateLogo = initGateLogo();
+
+      // Detect WebXR AR availability transparently for user
+      const noteEl = document.getElementById('xr-capability-note');
+      let arSupported = false;
+      if (navigator.xr && typeof navigator.xr.isSessionSupported === 'function') {
+        try {
+          arSupported = await navigator.xr.isSessionSupported('immersive-ar');
+        } catch (e) { arSupported = false; }
+      }
+      if (noteEl) {
+        noteEl.textContent = arSupported
+          ? 'WebXR AR headset detected — ready for Mixed Reality.'
+          : 'No AR headset detected — AR button will launch Desktop XR Simulator fallback.';
+      }
+
+      // Sync pre-flight reduced-motion preference on landing card
+      const motionCheckbox = document.getElementById('opt-reduced-motion');
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && motionCheckbox) {
+        motionCheckbox.checked = true;
+        document.body.classList.add('reduced-motion');
+      }
+      motionCheckbox?.addEventListener('change', () => {
+        document.body.classList.toggle('reduced-motion', motionCheckbox.checked);
+      });
+
+      let launched = false;
+      const launchExperience = (preferAR) => {
+        if (launched) return;
+        launched = true;
+
+        APP_CONFIG.optics = document.getElementById('opt-optics')?.value || 'passthrough';
+        APP_CONFIG.hoverAssist = !!document.getElementById('opt-hover')?.checked;
+        APP_CONFIG.useRawDepth = !!document.getElementById('opt-depth')?.checked;
+        APP_CONFIG.reducedMotion = !!document.getElementById('opt-reduced-motion')?.checked;
+        APP_CONFIG.preferAR = preferAR;
+
+        // Unlock Web Audio cleanly inside explicit user gesture
+        try {
+          const ctx = THREE.AudioContext.getContext();
+          if (ctx && ctx.state === 'suspended') ctx.resume();
+        } catch (e) { /* ignore */ }
+
+        // Stop & dispose landing logo WebGL context immediately (thermal/battery discipline)
+        gateLogo.dispose();
+
+        // Hide portal gate
+        const gate = document.getElementById('ui-gate');
+        if (gate) {
+          gate.classList.add('translate-y-full', 'opacity-0');
+          setTimeout(() => { gate.style.display = 'none'; }, 550);
+        }
+
+        // Configure XR Blocks (safe auto-deploy default; raw depth only if opted in)
+        const options = new xb.Options();
+        options.enableUI();
+        if (APP_CONFIG.useRawDepth && xb.DepthOptions && xb.xrDepthMeshOptions) {
+          options.depth = new xb.DepthOptions(xb.xrDepthMeshOptions);
+          options.depth.depthMesh.updateFullResolutionGeometry = true;
+          options.depth.occlusion.enabled = true;
+        }
+
+        xb.init(options);
+        xb.add(new AeroSpatialScript(APP_CONFIG));
+      };
+
+      document.getElementById('btn-desktop').onclick = () => launchExperience(false);
+      document.getElementById('btn-ar').onclick = () => launchExperience(true);
+    });
+  </script>
+</body>
+</html>
