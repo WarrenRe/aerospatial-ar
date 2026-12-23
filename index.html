@@ -176,7 +176,7 @@
           <span class="w-2.5 h-2.5 bg-[#7A1C1C] rounded-full animate-pulse"></span>
           SYSTEM READY
         </span>
-        <span class="font-semibold text-slate-500">v2.1-XR · Quest 3 / BT / Keyboard</span>
+        <span class="font-semibold text-slate-500">v2.2-XR · Quest 3 / BT / Keyboard</span>
       </div>
     </main>
   </div>
@@ -304,9 +304,9 @@
     const STAGE_DEFAULTS = {
       PAD_Y: 0.85,                  // Tabletop / coffee-table height above floor
       PAD_Z: -1.45,                 // 1.45m comfortably in front of user
-      PANEL_X: -0.96,               // Left of helipad so flight sightline stays clear
-      PANEL_Y: 1.34,                // Slight downward gaze below 1.45-1.6m eye height
-      PANEL_Z: -1.62                // 1.6m ergonomic viewing distance
+      PANEL_X: 0.94,                // Cleanly to the right of helipad (never collides with desktop HUD or flight sightline)
+      PANEL_Y: 1.32,                // Slight downward gaze below 1.45-1.6m eye height
+      PANEL_Z: -1.58                // ~1.6m ergonomic viewing distance
     };
 
     // Frame-rate-independent flight physics (SI meters & seconds)
@@ -342,6 +342,44 @@
     function announceSR(text) {
       const el = document.getElementById('sr-announcer');
       if (el) el.textContent = text;
+    }
+
+    // Safe XR Blocks v0.14.1 TextView & TextButton updaters (avoids missing setter TypeErrors)
+    function setViewText(view, text, color) {
+      if (!view) return;
+      try {
+        if (typeof text === 'string') {
+          if (typeof view.setText === 'function') view.setText(text);
+          else view.text = text;
+        }
+        if (color) {
+          if (typeof view.setFontColor === 'function') view.setFontColor(color);
+          else view.fontColor = color;
+          if (view.textMesh && view.textMesh.color !== undefined) {
+            view.textMesh.color = color;
+          }
+        }
+        if (typeof view.updateText === 'function') view.updateText();
+      } catch (e) { /* keep loop resilient */ }
+    }
+
+    function setButtonStyle(btn, text, bgColor, fgColor) {
+      if (!btn) return;
+      try {
+        if (bgColor) {
+          if (typeof btn.setBackgroundColor === 'function') btn.setBackgroundColor(bgColor);
+          else btn.backgroundColor = bgColor;
+        }
+        if (fgColor) {
+          if (typeof btn.setFontColor === 'function') btn.setFontColor(fgColor);
+          else btn.fontColor = fgColor;
+        }
+        if (typeof text === 'string') {
+          if (typeof btn.setText === 'function') btn.setText(text);
+          else btn.text = text;
+        }
+        if (typeof btn.updateText === 'function') btn.updateText();
+      } catch (e) { /* keep loop resilient */ }
     }
 
     // Auto-normalize imported GLB to exact real-world size & base Y = 0
@@ -947,62 +985,62 @@
         });
 
         this.cockpitPanel.position.set(STAGE_DEFAULTS.PANEL_X, STAGE_DEFAULTS.PANEL_Y, STAGE_DEFAULTS.PANEL_Z);
-        this.cockpitPanel.rotation.set(0, Math.PI / 9, 0);
+        this.cockpitPanel.rotation.set(0, -Math.PI / 9, 0);
         this.stageRoot.add(this.cockpitPanel);
 
         const grid = this.cockpitPanel.addGrid();
 
         // Title Row (Display Font ONLY here)
-        grid.addRow({ weight: 0.14 }).addText({
+        grid.addRow({ weight: 0.15 }).addText({
           text: 'AR HELI // TACTICAL HUD',
-          fontSize: 0.056,
+          fontSize: 0.072,
           fontColor: COLORS.MUSTARD_BRIGHT,
           font: DISPLAY_FONT
         });
 
-        const bodyRow = grid.addRow({ weight: 0.66 });
+        const bodyRow = grid.addRow({ weight: 0.65 });
 
         // Left Telemetry Column
-        const telCol = bodyRow.addCol({ weight: 0.48 });
+        const telCol = bodyRow.addCol({ weight: 0.46 });
         this.healthTxt = telCol.addRow({ weight: 0.20 }).addText({
           text: 'AIRFRAME: 100%',
-          fontSize: 0.044,
+          fontSize: 0.054,
           fontColor: COLORS.SIGNAL_OK,
           anchorX: 'left'
         });
         this.altTxt = telCol.addRow({ weight: 0.20 }).addText({
           text: 'ALTITUDE: GROUNDED',
-          fontSize: 0.044,
+          fontSize: 0.054,
           fontColor: COLORS.MUSTARD_BRIGHT,
           anchorX: 'left'
         });
         this.cargoTxt = telCol.addRow({ weight: 0.20 }).addText({
           text: 'CARGO BAY: EMPTY',
-          fontSize: 0.044,
+          fontSize: 0.054,
           fontColor: COLORS.CREAM,
           anchorX: 'left'
         });
         this.scoreTxt = telCol.addRow({ weight: 0.20 }).addText({
           text: 'SCORE: 0 PTS',
-          fontSize: 0.044,
+          fontSize: 0.054,
           fontColor: COLORS.MUSTARD_BRIGHT,
           anchorX: 'left'
         });
         this.stageTxt = telCol.addRow({ weight: 0.20 }).addText({
           text: `STAGE Y: ${STAGE_DEFAULTS.PAD_Y.toFixed(2)} M`,
-          fontSize: 0.038,
+          fontSize: 0.048,
           fontColor: COLORS.CREAM,
           anchorX: 'left'
         });
 
-        // Right Interactive Controls Column (matches verified digital-seer row.addCol().addTextButton pattern)
-        const ctrlCol = bodyRow.addCol({ weight: 0.52 });
+        // Right Interactive Controls Column (Readable 0.22-0.28 relative button fontSize!)
+        const ctrlCol = bodyRow.addCol({ weight: 0.54 });
 
         this.engineBtn = ctrlCol.addRow({ weight: 0.25 }).addTextButton({
           text: 'START ENGINES',
           fontColor: COLORS.MAROON_DEEP,
           backgroundColor: COLORS.MUSTARD_BRIGHT,
-          fontSize: 0.13
+          fontSize: 0.28
         });
         this.engineBtn.onTriggered = () => { this.unlockAudio(); this.toggleEngine(); };
 
@@ -1011,7 +1049,7 @@
           text: this.config.hoverAssist ? 'HOVER: ON' : 'HOVER: OFF',
           fontColor: COLORS.CREAM,
           backgroundColor: COLORS.MAROON,
-          fontSize: 0.10
+          fontSize: 0.23
         });
         this.hoverBtn.onTriggered = () => { this.unlockAudio(); this.toggleHoverAssist(); };
 
@@ -1019,47 +1057,47 @@
           text: 'MUSIC: OFF',
           fontColor: COLORS.CREAM,
           backgroundColor: COLORS.DARK_BTN,
-          fontSize: 0.10
+          fontSize: 0.23
         });
         this.musicBtn.onTriggered = () => { this.unlockAudio(); this.toggleMusic(); };
 
         const row3 = ctrlCol.addRow({ weight: 0.25 });
         const upBtn = row3.addCol({ weight: 0.50 }).addTextButton({
-          text: 'STAGE +10CM',
+          text: 'STAGE +10',
           fontColor: COLORS.MAROON_DEEP,
           backgroundColor: COLORS.CREAM,
-          fontSize: 0.10
+          fontSize: 0.23
         });
         upBtn.onTriggered = () => { this.unlockAudio(); this.adjustStageHeight(0.10); };
 
         const downBtn = row3.addCol({ weight: 0.50 }).addTextButton({
-          text: 'STAGE -10CM',
+          text: 'STAGE -10',
           fontColor: COLORS.MAROON_DEEP,
           backgroundColor: COLORS.CREAM,
-          fontSize: 0.10
+          fontSize: 0.23
         });
         downBtn.onTriggered = () => { this.unlockAudio(); this.adjustStageHeight(-0.10); };
 
         const row4 = ctrlCol.addRow({ weight: 0.25 });
         const recenterBtn = row4.addCol({ weight: 0.50 }).addTextButton({
-          text: 'RECENTER VIEW',
+          text: 'RECENTER',
           fontColor: COLORS.MUSTARD_BRIGHT,
           backgroundColor: COLORS.DARK_BTN,
-          fontSize: 0.095
+          fontSize: 0.23
         });
         recenterBtn.onTriggered = () => { this.unlockAudio(); this.recenterExperience(); };
 
         this.opticsBtn = row4.addCol({ weight: 0.50 }).addTextButton({
-          text: isOptical ? 'XREAL AURA' : 'PASSTHROUGH',
+          text: isOptical ? 'AURA AR' : 'PASSTHRU',
           fontColor: COLORS.CREAM,
           backgroundColor: COLORS.DARK_BTN,
-          fontSize: 0.095
+          fontSize: 0.22
         });
         this.opticsBtn.onTriggered = () => { this.unlockAudio(); this.toggleOpticsMode(); };
 
         this.alertTxt = grid.addRow({ weight: 0.20 }).addText({
           text: 'QUEST 3: A = ENGINE | L-STICK = LIFT/YAW | R-STICK = FLY | Y = RECENTER',
-          fontSize: 0.029,
+          fontSize: 0.036,
           fontColor: COLORS.CREAM
         });
 
@@ -1181,7 +1219,7 @@
         // 4. Spawn Missions
         this.spawnMissions(position);
 
-        if (this.stageTxt) this.stageTxt.setText(`STAGE Y: ${position.y.toFixed(2)} M`);
+        setViewText(this.stageTxt, `STAGE Y: ${position.y.toFixed(2)} M`);
         this.setAlert(
           this.config.preferAR
             ? 'DEPLOYED! PRESS QUEST A / ENTER OR TAP START ENGINES ON 3D HUD.'
@@ -1283,7 +1321,7 @@
         this.stageRoot.position.set(camPos.x, yOffset, camPos.z);
 
         const worldPadY = this.helipad ? (this.helipad.position.y + yOffset) : STAGE_DEFAULTS.PAD_Y;
-        if (this.stageTxt) this.stageTxt.setText(`STAGE Y: ${worldPadY.toFixed(2)} M`);
+        setViewText(this.stageTxt, `STAGE Y: ${worldPadY.toFixed(2)} M`);
         if (!silent) {
           this.beep(660, 0.14);
           this.setAlert('STAGE & HUD RECENTERED IN FRONT OF YOU.', COLORS.SIGNAL_OK);
@@ -1303,7 +1341,7 @@
         this.npcs.forEach((npc) => { npc.position.y += offset; npc.userData.baseY += offset; });
 
         const worldY = this.helipad.position.y + this.stageRoot.position.y;
-        if (this.stageTxt) this.stageTxt.setText(`STAGE Y: ${worldY.toFixed(2)} M`);
+        setViewText(this.stageTxt, `STAGE Y: ${worldY.toFixed(2)} M`);
         this.setAlert(`STAGE HEIGHT: ${offset > 0 ? '+' : ''}${Math.round(offset * 100)} CM`, COLORS.MUSTARD_BRIGHT);
         this.syncCompanionHud(true);
       }
@@ -1311,10 +1349,12 @@
       toggleHoverAssist() {
         this.config.hoverAssist = !this.config.hoverAssist;
         this.beep(this.config.hoverAssist ? 700 : 420, 0.12);
-        if (this.hoverBtn) {
-          this.hoverBtn.setText(this.config.hoverAssist ? 'HOVER: ON' : 'HOVER: OFF');
-          this.hoverBtn.setBackgroundColor(this.config.hoverAssist ? COLORS.MAROON : COLORS.DARK_BTN);
-        }
+        setButtonStyle(
+          this.hoverBtn,
+          this.config.hoverAssist ? 'HOVER: ON' : 'HOVER: OFF',
+          this.config.hoverAssist ? COLORS.MAROON : COLORS.DARK_BTN,
+          COLORS.CREAM
+        );
         this.setAlert(
           this.config.hoverAssist
             ? 'HOVER STABILIZER ON: ALTITUDE HOLDS AUTOMATICALLY.'
@@ -1340,9 +1380,7 @@
       applyOpticsVisuals() {
         const isOptical = this.config.optics === 'optical';
         document.body.classList.toggle('optical-ar', isOptical);
-        if (this.opticsBtn) {
-          this.opticsBtn.setText(isOptical ? 'XREAL AURA' : 'PASSTHROUGH');
-        }
+        setButtonStyle(this.opticsBtn, isOptical ? 'AURA AR' : 'PASSTHRU');
         if (this.cockpitPanel && typeof this.cockpitPanel.setBackgroundColor === 'function') {
           try {
             this.cockpitPanel.setBackgroundColor(isOptical ? COLORS.PANEL_OPTICAL_HEX : COLORS.PANEL_FROST_HEX);
@@ -1367,11 +1405,7 @@
 
         if (!this.isEngaged) {
           this.isEngaged = true;
-          if (this.engineBtn) {
-            this.engineBtn.setText('SHUTDOWN ENGINE');
-            this.engineBtn.setBackgroundColor(COLORS.MAROON);
-            this.engineBtn.setFontColor(COLORS.CREAM);
-          }
+          setButtonStyle(this.engineBtn, 'SHUTDOWN ENGINE', COLORS.MAROON, COLORS.CREAM);
           this.setAlert('ENGINES HOT! PUSH LEFT STICK UP (OR W) TO LIFT OFF.', COLORS.SIGNAL_OK);
           this.beep(580, 0.22);
 
@@ -1387,11 +1421,7 @@
             this.beep(220, 0.28);
           } else {
             this.isEngaged = false;
-            if (this.engineBtn) {
-              this.engineBtn.setText('START ENGINES');
-              this.engineBtn.setBackgroundColor(COLORS.MUSTARD_BRIGHT);
-              this.engineBtn.setFontColor(COLORS.MAROON_DEEP);
-            }
+            setButtonStyle(this.engineBtn, 'START ENGINES', COLORS.MUSTARD_BRIGHT, COLORS.MAROON_DEEP);
             this.setAlert('ENGINES COLD. SECURED ON HELIPAD.', COLORS.CREAM);
             this.beep(310, 0.22);
           }
@@ -1408,18 +1438,12 @@
         }
         if (this.bgMusic.isPlaying) {
           this.bgMusic.pause();
-          if (this.musicBtn) {
-            this.musicBtn.setText('MUSIC: OFF');
-            this.musicBtn.setBackgroundColor(COLORS.DARK_BTN);
-          }
+          setButtonStyle(this.musicBtn, 'MUSIC: OFF', COLORS.DARK_BTN, COLORS.CREAM);
           this.setAlert('BACKGROUND MUSIC PAUSED.', COLORS.CREAM);
         } else {
           this.bgMusic.play();
           this.bgMusic.setVolume(0.28);
-          if (this.musicBtn) {
-            this.musicBtn.setText('MUSIC: ON');
-            this.musicBtn.setBackgroundColor(COLORS.MAROON);
-          }
+          setButtonStyle(this.musicBtn, 'MUSIC: ON', COLORS.MAROON, COLORS.CREAM);
           this.setAlert('VIETNAM THEME PLAYING.', COLORS.MUSTARD_BRIGHT);
         }
         this.syncCompanionHud(true);
@@ -1428,10 +1452,7 @@
       setAlert(msg, color = COLORS.CREAM) {
         if (this.lastAlertMessage === msg) return;
         this.lastAlertMessage = msg;
-        if (this.alertTxt) {
-          this.alertTxt.setText(msg);
-          this.alertTxt.setFontColor(color);
-        }
+        setViewText(this.alertTxt, msg, color);
         const el = document.getElementById('hud-alert');
         if (el) el.textContent = msg;
         announceSR(msg);
@@ -1584,11 +1605,7 @@
             this.health = 100;
             this.helicopter.position.set(this.helipad.position.x, this.helipad.position.y + 0.028, this.helipad.position.z);
             this.velocity.set(0, 0, 0);
-            if (this.engineBtn) {
-              this.engineBtn.setText('START ENGINES');
-              this.engineBtn.setBackgroundColor(COLORS.MUSTARD_BRIGHT);
-              this.engineBtn.setFontColor(COLORS.MAROON_DEEP);
-            }
+            setButtonStyle(this.engineBtn, 'START ENGINES', COLORS.MUSTARD_BRIGHT, COLORS.MAROON_DEEP);
             this.setAlert('AIRFRAME REPAIRED (100%). READY FOR TAKEOFF.', COLORS.SIGNAL_OK);
             this.beep(620, 0.18);
           }
@@ -1720,11 +1737,7 @@
           this.repairTimer = 4.5;
           this.isEngaged = false;
           this.velocity.set(0, 0, 0);
-          if (this.engineBtn) {
-            this.engineBtn.setText('REPAIRING...');
-            this.engineBtn.setBackgroundColor(COLORS.DARK_BTN);
-            this.engineBtn.setFontColor(COLORS.ALERT_CORAL);
-          }
+          setButtonStyle(this.engineBtn, 'REPAIRING...', COLORS.DARK_BTN, COLORS.ALERT_CORAL);
           this.beep(110, 0.55);
           this.setAlert('CRITICAL DAMAGE — AUTO-REPAIRING ON HELIPAD (4.5s)...', COLORS.ALERT_CORAL);
         }
@@ -1858,15 +1871,11 @@
         if (!this.cockpitPanel) return;
 
         const hp = Math.round(this.health);
-        this.healthTxt.setText(this.isRepairing ? `REPAIRING: ${Math.ceil(this.repairTimer)}s` : `AIRFRAME: ${hp}%`);
-        if (hp > 60) this.healthTxt.setFontColor(COLORS.SIGNAL_OK);
-        else if (hp > 25) this.healthTxt.setFontColor(COLORS.MUSTARD_BRIGHT);
-        else this.healthTxt.setFontColor(COLORS.ALERT_CORAL);
-
-        this.altTxt.setText(alt > 0.03 ? `ALTITUDE: ${(alt * 3.2808).toFixed(1)} FT` : 'ALTITUDE: GROUNDED');
-        this.cargoTxt.setText(`CARGO BAY: ${this.activeCargo || 'EMPTY'}`);
-        this.cargoTxt.setFontColor(this.activeCargo ? COLORS.SIGNAL_OK : COLORS.CREAM);
-        this.scoreTxt.setText(`SCORE: ${this.score} PTS`);
+        const hpColor = hp > 60 ? COLORS.SIGNAL_OK : (hp > 25 ? COLORS.MUSTARD_BRIGHT : COLORS.ALERT_CORAL);
+        setViewText(this.healthTxt, this.isRepairing ? `REPAIRING: ${Math.ceil(this.repairTimer)}s` : `AIRFRAME: ${hp}%`, hpColor);
+        setViewText(this.altTxt, alt > 0.03 ? `ALTITUDE: ${(alt * 3.2808).toFixed(1)} FT` : 'ALTITUDE: GROUNDED');
+        setViewText(this.cargoTxt, `CARGO BAY: ${this.activeCargo || 'EMPTY'}`, this.activeCargo ? COLORS.SIGNAL_OK : COLORS.CREAM);
+        setViewText(this.scoreTxt, `SCORE: ${this.score} PTS`);
       }
 
       syncCompanionHud(force = false, now = performance.now()) {
