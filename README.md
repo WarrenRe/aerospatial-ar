@@ -25,14 +25,14 @@ Single-file WebXR mixed-reality helicopter logistics game built with **XR Blocks
    - Added `aria-live` semantic status announcements, Reduced Motion toggle, and a collapsible Desktop/Accessibility companion HUD.
 
 ## Controls
-| Action | Stadia / BT Gamepad | Keyboard Fallback |
-| --- | --- | --- |
-| Lift (Up / Down) | Left Stick Y | `W` / `S` or `Space` / `Shift` |
-| Pitch & Roll (Cyclic) | Right Stick X / Y | Arrow Keys (`↑↓←→`) or `I/J/K/L` |
-| Yaw (Rotate) | `L1` / `R1` | `Q` / `E` or `A` / `D` |
-| Engine Start / Shutdown | `A` | `Enter` |
-| Background Music | `B` | `M` |
-| Toggle Hover Assist | `X` | `H` |
-| Recenter Stage & HUD | `Y` or `Menu` | `R` |
-| Stage Height (+10 / -10 cm) | D-Pad Up / Down | `]` / `[` |
-| Toggle Optics (Passthrough / XREAL Aura) | — (3D HUD) | `O` |
+| Action | Meta Quest 3 Controllers | PS4 DualShock 4 / Stadia | Keyboard Fallback |
+| --- | --- | --- | --- |
+| Lift (Up / Down) | Left Stick (Up / Down) | Left Stick Y | `W` / `S` or `Space` / `Shift` |
+| Pitch & Roll (Fly) | Right Stick | Right Stick | Arrow Keys (`↑↓←→`) or `I/J/K/L` |
+| Yaw (Rotate) | Left Stick (Left / Right) | `L1` / `R1` | `Q` / `E` or `A` / `D` |
+| Engine Start / Shutdown | Right `A` (or Trigger on 3D HUD) | `✕` / `A` | `Enter` |
+| Background Music | Right `B` | `○` / `B` | `M` |
+| Toggle Hover Assist | Left `X` | `□` / `X` | `H` |
+| Recenter Stage & HUD | Left `Y` | `△` / `Y` or `Options` | `R` |
+| Stage Height (+10 / -10 cm) | Right Grip / Left Grip | D-Pad Up / Down | `]` / `[` |
+| Toggle Optics (Passthrough / XREAL Aura) | Trigger on 3D HUD | — (3D HUD) | `O` |
