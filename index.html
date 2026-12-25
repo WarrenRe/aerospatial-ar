@@ -176,7 +176,7 @@
           <span class="w-2.5 h-2.5 bg-[#7A1C1C] rounded-full animate-pulse"></span>
           SYSTEM READY
         </span>
-        <span class="font-semibold text-slate-500">v2.4-XR · Quest 3 / BT / Keyboard</span>
+        <span class="font-semibold text-slate-500">v2.5-XR · Quest 3 / BT / Keyboard</span>
       </div>
     </main>
   </div>
@@ -209,8 +209,8 @@
             <span id="hud-cargo" class="font-bold text-sm text-[#FAF5EB]">EMPTY</span>
           </div>
           <div class="rounded-lg bg-black/30 px-2.5 py-1.5 border border-white/10">
-            <span class="block text-[10px] uppercase tracking-wider text-[#FAF5EB]/65">Score · Streak</span>
-            <span id="hud-score" class="font-bold text-sm text-[#F4C97A]">0 PTS</span>
+            <span class="block text-[10px] uppercase tracking-wider text-[#FAF5EB]/65">Level · Score</span>
+            <span id="hud-score" class="font-bold text-sm text-[#F4C97A]">LVL 1 · 0 PTS</span>
           </div>
         </div>
 
@@ -281,7 +281,9 @@
       PAD_GLB: 'https://rawcdn.githack.com/WarrenRe/Model/84cb91d753ef19c10833ccdd00e3d72d948b1353/heliport_helipad_air_base_helicopter.glb',
       MUSIC_MP3: 'https://rawcdn.githack.com/WarrenRe/Model/1cfae3d01ad7bf85e05c3bd429f532a2c6058260/VietnamTheme.mp3',
       HELI_SFX_MP3: 'https://rawcdn.githack.com/WarrenRe/Model/1cfae3d01ad7bf85e05c3bd429f532a2c6058260/Helicopter%20Sound%20Effect.mp3',
-      LOGO_GLB: 'https://raw.githubusercontent.com/WarrenRe/Model/master/urbanmasque_logoshiny.glb'
+      LOGO_GLB: 'https://raw.githubusercontent.com/WarrenRe/Model/master/urbanmasque_logoshiny.glb',
+      // Future asset swap hooks: paste an .fbx or .glb URL here to automatically replace procedural flak cannons
+      FLAK_MODEL_URL: null
     };
 
     const COLORS = {
@@ -330,7 +332,13 @@
       PICKUP_RANGE: 0.25,
       DELIVERY_RADIUS: 0.32,
       DELIVERY_MAX_ALT: 0.22,
-      CRASH_SPEED_Y: -1.15
+      CRASH_SPEED_Y: -1.15,
+      FLAK_MAX_CANNONS: 10,         // Thermal/FPS cap for Quest 3 & XREAL Aura
+      FLAK_SAFE_PAD_RADIUS: 0.45,   // Flak holds fire while helicopter is over home helipad
+      FLAK_SAFE_MIN_ALT: 0.10,      // Flak holds fire while helicopter is grounded
+      FLAK_TARGET_SCALE: 0.24,      // Normalized ground gun size (meters) for future .fbx/.glb swap
+      FLAK_BLAST_RADIUS: 0.22,      // Airburst damage radius (meters)
+      FLAK_DAMAGE: 18               // Airframe % damage per flak hit
     };
 
     const APP_CONFIG = {
@@ -596,9 +604,11 @@
         this.isEngaged = false;
         this.isRepairing = false;
         this.repairTimer = 0;
+        this.level = 1;
         this.score = 0;
         this.deliveries = 0;
         this.health = 100;
+        this.flakHitCooldown = 0;
         this.activeCargo = null;
 
         // Flight kinematics (SI m/s, relative to stageRoot)
@@ -638,6 +648,16 @@
         this.waypointArrow = null;
         this.packages = [];
         this.npcs = [];
+        this.flakCannons = [];
+        this.flakShells = [];
+        this.flakBursts = [];
+        this.customFlakTemplate = null;
+
+        // Shared lightweight flak geometries/materials (zero per-shot allocation)
+        this.flakShellGeo = new THREE.SphereGeometry(0.018, 8, 8);
+        this.flakShellMat = new THREE.MeshBasicMaterial({ color: COLORS.ALERT_CORAL });
+        this.flakBurstCoreGeo = new THREE.SphereGeometry(0.06, 10, 10);
+        this.flakBurstSmokeGeo = new THREE.TorusGeometry(0.08, 0.022, 6, 14);
 
         // Spatial UI & edge triggers
         this.cockpitPanel = null;
@@ -756,9 +776,10 @@
           this.applyMotionPreference();
           this.syncCompanionHud(true);
 
-          // 2. NON-BLOCKING BACKGROUND ASSET LOAD (Hot-swaps real GLBs + loads audio without ever stalling startup!)
+          // 2. NON-BLOCKING BACKGROUND ASSET LOAD (Hot-swaps real GLBs + optional custom flak FBX/GLB)
           this.loadAudio();
           this.loadRemoteModelsAsync();
+          this.loadCustomFlakModelAsync();
         } catch (err) {
           console.error('AeroSpatialScript init error:', err);
           this.setAlert(`INIT ERROR: ${err?.message || err}`, COLORS.ALERT_CORAL);
@@ -873,6 +894,38 @@
             console.warn('Helicopter GLB load failed, keeping procedural heli:', err);
           }
         );
+      }
+
+      // Swap-ready loader for Warren's future .fbx or .glb ground flak cannon asset
+      async loadCustomFlakModelAsync() {
+        if (!ASSETS.FLAK_MODEL_URL) return;
+        try {
+          const url = ASSETS.FLAK_MODEL_URL;
+          let loadedRoot = null;
+          if (url.toLowerCase().endsWith('.fbx')) {
+            const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js');
+            const fbxLoader = new FBXLoader();
+            fbxLoader.setCrossOrigin('anonymous');
+            loadedRoot = await fbxLoader.loadAsync(url);
+          } else {
+            const gltfLoader = new GLTFLoader();
+            gltfLoader.setCrossOrigin('anonymous');
+            const gltf = await gltfLoader.loadAsync(url);
+            loadedRoot = gltf.scene;
+          }
+          if (loadedRoot) {
+            this.customFlakTemplate = normalizeModelToMeters(loadedRoot, PHYSICS.FLAK_TARGET_SCALE, true);
+            // Hot-swap into any currently deployed flak cannons
+            for (const cannon of this.flakCannons) {
+              if (cannon.visualSlot) {
+                cannon.visualSlot.clear();
+                cannon.visualSlot.add(this.customFlakTemplate.clone());
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Custom flak model load failed, keeping procedural cannon:', err);
+        }
       }
 
       collectRotorMeshes(root) {
@@ -1089,8 +1142,8 @@
           anchorX: 'left'
         });
         this.scoreTxt = telCol.addRow({ weight: 0.20 }).addText({
-          text: 'SCORE: 0 PTS',
-          fontSize: 0.054,
+          text: 'LVL 1 · 0 PTS',
+          fontSize: 0.052,
           fontColor: COLORS.MUSTARD_BRIGHT,
           anchorX: 'left'
         });
@@ -1304,6 +1357,16 @@
         this.npcs.forEach((n) => this.stageRoot.remove(n));
         this.packages = [];
         this.npcs = [];
+        this.flakCannons = [];
+        this.flakShells = [];
+        this.flakBursts = [];
+        this.customFlakTemplate = null;
+
+        // Shared lightweight flak geometries/materials (zero per-shot allocation)
+        this.flakShellGeo = new THREE.SphereGeometry(0.018, 8, 8);
+        this.flakShellMat = new THREE.MeshBasicMaterial({ color: COLORS.ALERT_CORAL });
+        this.flakBurstCoreGeo = new THREE.SphereGeometry(0.06, 10, 10);
+        this.flakBurstSmokeGeo = new THREE.TorusGeometry(0.08, 0.022, 6, 14);
 
         // 2 Cargo Crates within comfortable visible arc around helipad
         for (let i = 0; i < 2; i++) {
@@ -1370,6 +1433,315 @@
         npcGroup.userData = { baseY: npcBaseY, kind: 'SURVIVOR' };
         this.stageRoot.add(npcGroup);
         this.npcs.push(npcGroup);
+
+        // Spawn Level-Scaled Flak Cannons (Level 1 = 0 cannons; Level 2 = 1; Level 3 = 2; etc.)
+        this.spawnFlakCannons(centerPos);
+      }
+
+      // =======================================================================
+      // Procedural AA Flak Cannon (Swap-ready container for future .fbx/.glb)
+      // =======================================================================
+      createProceduralFlakCannon() {
+        const root = new THREE.Group();
+        const darkMetal = new THREE.MeshStandardMaterial({ color: '#272C36', metalness: 0.65, roughness: 0.35 });
+        const maroonArmor = new THREE.MeshStandardMaterial({ color: COLORS.MAROON, metalness: 0.45, roughness: 0.45 });
+        const goldTrim = new THREE.MeshStandardMaterial({ color: COLORS.MUSTARD, metalness: 0.75, roughness: 0.28 });
+
+        // Octagonal ground base
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 0.036, 8), darkMetal);
+        base.position.y = 0.018;
+        root.add(base);
+
+        // Ground threat ring (pulses bright coral during lock-on telegraph)
+        const dangerRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.115, 0.145, 24),
+          new THREE.MeshBasicMaterial({ color: COLORS.ALERT_CORAL, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+        );
+        dangerRing.rotation.x = -Math.PI / 2;
+        dangerRing.position.y = 0.008;
+        root.add(dangerRing);
+
+        // Rotating turret yaw pivot
+        const yawPivot = new THREE.Group();
+        yawPivot.position.y = 0.036;
+        root.add(yawPivot);
+
+        // Visual slot (allows future .fbx/.glb ground gun to replace procedural turret cleanly)
+        const visualSlot = new THREE.Group();
+        yawPivot.add(visualSlot);
+
+        const pitchPivot = new THREE.Group();
+        pitchPivot.position.y = 0.052;
+
+        if (this.customFlakTemplate) {
+          visualSlot.add(this.customFlakTemplate.clone());
+          yawPivot.add(pitchPivot);
+        } else {
+          // Turret armored housing
+          const housing = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.068, 0.11), maroonArmor);
+          housing.position.y = 0.036;
+          visualSlot.add(housing);
+
+          const turretCap = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.044, 0.022, 12), goldTrim);
+          turretCap.position.y = 0.078;
+          visualSlot.add(turretCap);
+
+          // Elevating dual anti-aircraft barrels (+Z forward for lookAt alignment)
+          const barrelGeo = new THREE.CylinderGeometry(0.007, 0.010, 0.14, 8);
+          barrelGeo.rotateX(Math.PI / 2);
+          const bLeft = new THREE.Mesh(barrelGeo, darkMetal);
+          bLeft.position.set(-0.022, 0.01, 0.075);
+          const bRight = new THREE.Mesh(barrelGeo, darkMetal);
+          bRight.position.set(0.022, 0.01, 0.075);
+
+          const tipGeo = new THREE.CylinderGeometry(0.011, 0.009, 0.018, 8);
+          tipGeo.rotateX(Math.PI / 2);
+          const tipMat = new THREE.MeshBasicMaterial({ color: COLORS.MUSTARD_BRIGHT });
+          const tLeft = new THREE.Mesh(tipGeo, tipMat);
+          tLeft.position.set(-0.022, 0.01, 0.148);
+          const tRight = new THREE.Mesh(tipGeo, tipMat);
+          tRight.position.set(0.022, 0.01, 0.148);
+
+          pitchPivot.add(bLeft, bRight, tLeft, tRight);
+          visualSlot.add(pitchPivot);
+        }
+
+        // Thin lock-on telegraph laser beam (visible only during 0.70s pre-fire warning)
+        const laserGeo = new THREE.CylinderGeometry(0.0022, 0.0022, 1.0, 6);
+        laserGeo.rotateX(Math.PI / 2);
+        laserGeo.translate(0, 0, 0.5); // Extends from 0 to +1 along local +Z
+        const laserMat = new THREE.MeshBasicMaterial({
+          color: COLORS.ALERT_CORAL,
+          transparent: true,
+          opacity: 0.72
+        });
+        const telegraphBeam = new THREE.Mesh(laserGeo, laserMat);
+        telegraphBeam.visible = false;
+        pitchPivot.add(telegraphBeam);
+
+        return { root, yawPivot, pitchPivot, visualSlot, dangerRing, telegraphBeam };
+      }
+
+      clearFlakEntities() {
+        for (const c of this.flakCannons) this.stageRoot.remove(c.root);
+        for (const s of this.flakShells) this.stageRoot.remove(s.mesh);
+        for (const b of this.flakBursts) this.stageRoot.remove(b.group);
+        this.flakCannons = [];
+        this.flakShells = [];
+        this.flakBursts = [];
+      }
+
+      spawnFlakCannons(centerPos) {
+        this.clearFlakEntities();
+        // Level 1 = 0 flak cannons; Level 2 = 1; Level 3 = 2; ... capped at FLAK_MAX_CANNONS
+        const count = Math.min(Math.max(0, this.level - 1), PHYSICS.FLAK_MAX_CANNONS);
+        if (count === 0) return;
+
+        const baseCooldown = Math.max(1.7, 3.8 - this.level * 0.22);
+        const placedPositions = [];
+
+        for (let i = 0; i < count; i++) {
+          let chosenX = centerPos.x;
+          let chosenZ = centerPos.z;
+          // Pick a random spot safely away from the helipad & other cannons
+          for (let attempt = 0; attempt < 20; attempt++) {
+            const theta = Math.random() * Math.PI * 2;
+            const radius = 0.95 + Math.random() * 1.25;
+            const cx = centerPos.x + Math.cos(theta) * radius;
+            const cz = centerPos.z + Math.sin(theta) * radius;
+            const tooClose = placedPositions.some((p) => Math.hypot(p.x - cx, p.z - cz) < 0.48);
+            chosenX = cx;
+            chosenZ = cz;
+            if (!tooClose) break;
+          }
+          placedPositions.push({ x: chosenX, z: chosenZ });
+
+          const parts = this.createProceduralFlakCannon();
+          parts.root.position.set(chosenX, centerPos.y, chosenZ);
+          this.stageRoot.add(parts.root);
+
+          this.flakCannons.push({
+            ...parts,
+            state: 'cooldown', // 'cooldown' | 'telegraph'
+            timer: 1.4 + i * 0.85 + Math.random() * 0.9,
+            baseCooldown,
+            lockedTarget: new THREE.Vector3()
+          });
+        }
+      }
+
+      playFlakBoom() {
+        if (!this.soundEnabled) return;
+        try {
+          const ctx = THREE.AudioContext.getContext();
+          if (!ctx) return;
+          if (ctx.state === 'suspended') ctx.resume();
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(145, now);
+          osc.frequency.exponentialRampToValueAtTime(36, now + 0.22);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } catch (e) { /* audio guard */ }
+      }
+
+      spawnFlakBurst(localPos) {
+        const group = new THREE.Group();
+        group.position.copy(localPos);
+
+        const coreMat = new THREE.MeshBasicMaterial({
+          color: COLORS.MUSTARD_BRIGHT,
+          transparent: true,
+          opacity: 0.95
+        });
+        const core = new THREE.Mesh(this.flakBurstCoreGeo, coreMat);
+        group.add(core);
+
+        const smokeMat = new THREE.MeshBasicMaterial({
+          color: '#2B2121',
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide
+        });
+        const smoke = new THREE.Mesh(this.flakBurstSmokeGeo, smokeMat);
+        smoke.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+        group.add(smoke);
+
+        this.stageRoot.add(group);
+        this.flakBursts.push({ group, core, coreMat, smoke, smokeMat, age: 0, maxAge: 0.52 });
+        this.playFlakBoom();
+
+        // Check proximity blast damage against helicopter
+        if (this.helicopter && !this.isRepairing && this.flakHitCooldown <= 0) {
+          const dist = this.helicopter.position.distanceTo(localPos);
+          if (dist < PHYSICS.FLAK_BLAST_RADIUS) {
+            this.flakHitCooldown = 0.85;
+            this.health = Math.max(0, this.health - PHYSICS.FLAK_DAMAGE);
+            this.beep(155, 0.30);
+            this.setAlert(`FLAK HIT! AIRFRAME -${PHYSICS.FLAK_DAMAGE}% — EVADE!`, COLORS.ALERT_CORAL);
+            this.syncCompanionHud(true);
+          }
+        }
+      }
+
+      updateFlakSystem(dt, alt, now) {
+        if (this.flakHitCooldown > 0) this.flakHitCooldown -= dt;
+
+        const heliPos = this.helicopter.position;
+        const padDist = Math.hypot(heliPos.x - this.helipad.position.x, heliPos.z - this.helipad.position.z);
+        const canEngage = this.isEngaged && !this.isRepairing && alt > PHYSICS.FLAK_SAFE_MIN_ALT && padDist > PHYSICS.FLAK_SAFE_PAD_RADIUS;
+        const shellSpeed = Math.min(2.35, 1.35 + this.level * 0.14);
+
+        // 1. Update each ground flak cannon turret & firing state machine
+        for (const cannon of this.flakCannons) {
+          const cPos = cannon.root.position;
+          const aimTarget = cannon.state === 'telegraph' ? cannon.lockedTarget : heliPos;
+          const dx = aimTarget.x - cPos.x;
+          const dy = (cannon.state === 'telegraph' ? aimTarget.y : aimTarget.y + 0.06) - (cPos.y + 0.09);
+          const dz = aimTarget.z - cPos.z;
+          const horiz = Math.max(0.001, Math.hypot(dx, dz));
+
+          // Smoothly track helicopter yaw & barrel pitch
+          const desiredYaw = Math.atan2(dx, dz);
+          const desiredPitch = -Math.atan2(dy, horiz);
+          cannon.yawPivot.rotation.y = desiredYaw;
+          cannon.pitchPivot.rotation.x = THREE.MathUtils.clamp(desiredPitch, -1.25, 0.15);
+
+          if (!canEngage) {
+            cannon.state = 'cooldown';
+            cannon.telegraphBeam.visible = false;
+            cannon.dangerRing.material.opacity = 0.25;
+            continue;
+          }
+
+          cannon.timer -= dt;
+
+          if (cannon.state === 'cooldown') {
+            cannon.telegraphBeam.visible = false;
+            cannon.dangerRing.material.opacity = 0.38;
+            if (cannon.timer <= 0) {
+              cannon.state = 'telegraph';
+              cannon.timer = 0.72; // Clear 0.72s dodge telegraph
+              // Lock onto slight lead/spread point near helicopter
+              const spread = 0.08;
+              cannon.lockedTarget.set(
+                heliPos.x + this.velocity.x * 0.18 + (Math.random() - 0.5) * spread,
+                Math.max(cPos.y + 0.18, heliPos.y + 0.06 + (Math.random() - 0.5) * spread),
+                heliPos.z + this.velocity.z * 0.18 + (Math.random() - 0.5) * spread
+              );
+              this.beep(780, 0.07);
+            }
+          } else if (cannon.state === 'telegraph') {
+            // Visual warning laser + pulsing coral danger ring
+            cannon.dangerRing.material.opacity = this.config.reducedMotion ? 0.90 : 0.55 + Math.sin(now * 0.03) * 0.40;
+            const muzzlePos = new THREE.Vector3(cPos.x, cPos.y + 0.09, cPos.z);
+            const targetDist = muzzlePos.distanceTo(cannon.lockedTarget);
+            cannon.telegraphBeam.visible = true;
+            cannon.telegraphBeam.scale.set(1, 1, Math.max(0.1, targetDist));
+
+            if (cannon.timer <= 0) {
+              // Fire flak shell toward lockedTarget!
+              cannon.telegraphBeam.visible = false;
+              cannon.state = 'cooldown';
+              cannon.timer = cannon.baseCooldown * (0.85 + Math.random() * 0.35);
+
+              const dir = cannon.lockedTarget.clone().sub(muzzlePos);
+              const totalDist = Math.max(0.15, dir.length());
+              dir.normalize();
+
+              const shellMesh = new THREE.Mesh(this.flakShellGeo, this.flakShellMat);
+              shellMesh.position.copy(muzzlePos).addScaledVector(dir, 0.14);
+              this.stageRoot.add(shellMesh);
+
+              this.flakShells.push({
+                mesh: shellMesh,
+                vel: dir.multiplyScalar(shellSpeed),
+                remainingDist: totalDist - 0.14
+              });
+            }
+          }
+        }
+
+        // 2. Advance active flak shells & detonate at target airburst altitude/proximity
+        for (let i = this.flakShells.length - 1; i >= 0; i--) {
+          const s = this.flakShells[i];
+          const stepDist = s.vel.length() * dt;
+          s.mesh.position.addScaledVector(s.vel, dt);
+          s.remainingDist -= stepDist;
+
+          const closeToHeli = s.mesh.position.distanceTo(heliPos) < 0.15;
+          if (s.remainingDist <= 0 || closeToHeli) {
+            const burstPos = s.mesh.position.clone();
+            this.stageRoot.remove(s.mesh);
+            this.flakShells.splice(i, 1);
+            this.spawnFlakBurst(burstPos);
+          }
+        }
+
+        // 3. Animate & clean up flak airburst clouds
+        for (let i = this.flakBursts.length - 1; i >= 0; i--) {
+          const b = this.flakBursts[i];
+          b.age += dt;
+          const t = b.age / b.maxAge;
+          if (t >= 1) {
+            this.stageRoot.remove(b.group);
+            b.coreMat.dispose();
+            b.smokeMat.dispose();
+            this.flakBursts.splice(i, 1);
+          } else {
+            const expand = this.config.reducedMotion ? (1 + t * 0.8) : (1 + t * 2.1);
+            b.core.scale.setScalar(expand * 0.85);
+            b.coreMat.opacity = Math.max(0, 1 - t * 1.4);
+            b.smoke.scale.setScalar(expand * 1.15);
+            b.smokeMat.opacity = Math.max(0, (1 - t) * 0.72);
+          }
+        }
       }
 
       // =======================================================================
@@ -1410,6 +1782,9 @@
         if (this.helicopter) this.helicopter.position.y += offset;
         this.packages.forEach((pkg) => { pkg.position.y += offset; pkg.userData.baseY += offset; });
         this.npcs.forEach((npc) => { npc.position.y += offset; npc.userData.baseY += offset; });
+        this.flakCannons.forEach((c) => { c.root.position.y += offset; c.lockedTarget.y += offset; });
+        this.flakShells.forEach((s) => { s.mesh.position.y += offset; });
+        this.flakBursts.forEach((b) => { b.group.position.y += offset; });
 
         const worldY = this.helipad.position.y + this.stageRoot.position.y;
         setViewText(this.stageTxt, `STAGE Y: ${worldY.toFixed(2)} M`);
@@ -1844,8 +2219,9 @@
         // 3. Spatial Guides
         this.updateSpatialGuides(postSurfaceY, postAlt, now);
 
-        // 4. Missions
+        // 4. Missions & Level-Scaled Flak Defense
         this.processMissions(postAlt);
+        this.updateFlakSystem(dt, postAlt, now);
 
         // 5. Repair Guard
         if (this.health <= 0 && !this.isRepairing) {
@@ -1975,8 +2351,14 @@
 
             const remaining = [...this.packages, ...this.npcs].some((o) => o.visible);
             if (!remaining) {
+              this.level += 1;
+              const nextFlakCount = Math.min(this.level - 1, PHYSICS.FLAK_MAX_CANNONS);
               this.spawnMissions(this.helipad.position);
-              this.setAlert(`WAVE CLEARED! NEW OBJECTIVES DEPLOYED (+${pts} PTS).`, COLORS.MUSTARD_BRIGHT);
+              this.beep(1180, 0.35);
+              this.setAlert(
+                `LEVEL ${this.level}! +${nextFlakCount} FLAK ${nextFlakCount === 1 ? 'CANNON' : 'CANNONS'} ACTIVE — WATCH FOR LOCK LASERS!`,
+                COLORS.ALERT_CORAL
+              );
             }
             this.syncCompanionHud(true);
           }
@@ -1991,7 +2373,8 @@
         setViewText(this.healthTxt, this.isRepairing ? `REPAIRING: ${Math.ceil(this.repairTimer)}s` : `AIRFRAME: ${hp}%`, hpColor);
         setViewText(this.altTxt, alt > 0.03 ? `ALTITUDE: ${(alt * 3.2808).toFixed(1)} FT` : 'ALTITUDE: GROUNDED');
         setViewText(this.cargoTxt, `CARGO BAY: ${this.activeCargo || 'EMPTY'}`, this.activeCargo ? COLORS.SIGNAL_OK : COLORS.CREAM);
-        setViewText(this.scoreTxt, `SCORE: ${this.score} PTS`);
+        const flakLabel = this.flakCannons.length > 0 ? ` · ${this.flakCannons.length} FLAK` : '';
+        setViewText(this.scoreTxt, `LVL ${this.level} · ${this.score} PTS${flakLabel}`);
       }
 
       syncCompanionHud(force = false, now = performance.now()) {
@@ -2016,7 +2399,8 @@
 
         setTxt('hud-alt', alt > 0.03 ? `${(alt * 3.2808).toFixed(1)} ft` : 'GROUNDED');
         setTxt('hud-cargo', this.activeCargo || 'EMPTY');
-        setTxt('hud-score', `${this.score} PTS · ${this.deliveries}x`);
+        const flakTag = this.flakCannons.length > 0 ? ` · ${this.flakCannons.length} FLAK` : '';
+        setTxt('hud-score', `LVL ${this.level} · ${this.score} PTS${flakTag}`);
         if (this.helipad) {
           const worldY = this.helipad.position.y + this.stageRoot.position.y;
           setTxt('hud-stage-y', `Stage Y: ${worldY.toFixed(2)} m`);
