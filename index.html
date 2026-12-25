@@ -176,7 +176,7 @@
           <span class="w-2.5 h-2.5 bg-[#7A1C1C] rounded-full animate-pulse"></span>
           SYSTEM READY
         </span>
-        <span class="font-semibold text-slate-500">v2.2-XR · Quest 3 / BT / Keyboard</span>
+        <span class="font-semibold text-slate-500">v2.3-XR · Quest 3 / BT / Keyboard</span>
       </div>
     </main>
   </div>
@@ -1064,16 +1064,16 @@
         const row3 = ctrlCol.addRow({ weight: 0.25 });
         const upBtn = row3.addCol({ weight: 0.50 }).addTextButton({
           text: 'STAGE +10',
-          fontColor: COLORS.MAROON_DEEP,
-          backgroundColor: COLORS.CREAM,
+          fontColor: COLORS.CREAM,
+          backgroundColor: COLORS.DARK_BTN,
           fontSize: 0.23
         });
         upBtn.onTriggered = () => { this.unlockAudio(); this.adjustStageHeight(0.10); };
 
         const downBtn = row3.addCol({ weight: 0.50 }).addTextButton({
           text: 'STAGE -10',
-          fontColor: COLORS.MAROON_DEEP,
-          backgroundColor: COLORS.CREAM,
+          fontColor: COLORS.CREAM,
+          backgroundColor: COLORS.DARK_BTN,
           fontSize: 0.23
         });
         downBtn.onTriggered = () => { this.unlockAudio(); this.adjustStageHeight(-0.10); };
@@ -1488,13 +1488,13 @@
         let sourceLabel = 'Keyboard / Mouse';
         const dz = (v) => (Math.abs(v || 0) > 0.16 ? v : 0);
 
-        // 1. Keyboard fallback
+        // 1. Keyboard fallback (cyclic forward/back/left/right inverted to match Quest 3 right stick)
         if (this.keyboardInput['KeyW'] || this.keyboardInput['Space']) input.lift += 1.0;
         if (this.keyboardInput['KeyS'] || this.keyboardInput['ShiftLeft'] || this.keyboardInput['ShiftRight']) input.lift -= 1.0;
-        if (this.keyboardInput['ArrowUp'] || this.keyboardInput['KeyI']) input.pitch += 1.0;
-        if (this.keyboardInput['ArrowDown'] || this.keyboardInput['KeyK']) input.pitch -= 1.0;
-        if (this.keyboardInput['ArrowLeft'] || this.keyboardInput['KeyJ']) input.roll -= 1.0;
-        if (this.keyboardInput['ArrowRight'] || this.keyboardInput['KeyL']) input.roll += 1.0;
+        if (this.keyboardInput['ArrowUp'] || this.keyboardInput['KeyI']) input.pitch -= 1.0;
+        if (this.keyboardInput['ArrowDown'] || this.keyboardInput['KeyK']) input.pitch += 1.0;
+        if (this.keyboardInput['ArrowLeft'] || this.keyboardInput['KeyJ']) input.roll += 1.0;
+        if (this.keyboardInput['ArrowRight'] || this.keyboardInput['KeyL']) input.roll -= 1.0;
         if (this.keyboardInput['KeyQ'] || this.keyboardInput['KeyA']) input.yaw -= 1.0;
         if (this.keyboardInput['KeyE'] || this.keyboardInput['KeyD']) input.yaw += 1.0;
 
@@ -1526,8 +1526,9 @@
               xrEdge(gp.buttons[5]?.pressed, 'ly', () => this.recenterExperience());
               xrEdge(gp.buttons[1]?.pressed, 'lgrip', () => this.adjustStageHeight(-0.10));
             } else if (src.handedness === 'right') {
-              if (stickY) input.pitch = -stickY;
-              if (stickX) input.roll = stickX;
+              // Inverted right-stick cyclic (forward/back & left/right reversed per Warren's Quest 3 flight test)
+              if (stickY) input.pitch = stickY;
+              if (stickX) input.roll = -stickX;
               // Right A (buttons[4]) = Start/Shutdown Engines, Right B (buttons[5]) = Music, Right Grip (buttons[1]) = Stage Up
               xrEdge(gp.buttons[4]?.pressed, 'ra', () => this.toggleEngine());
               xrEdge(gp.buttons[5]?.pressed, 'rb', () => this.toggleMusic());
@@ -1555,8 +1556,9 @@
           const pitchAxis = dz(gp.axes.length > 3 ? gp.axes[3] : 0);
 
           if (liftAxis) input.lift = -liftAxis;
-          if (rollAxis) input.roll = rollAxis;
-          if (pitchAxis) input.pitch = -pitchAxis;
+          // Inverted right-stick cyclic to match Quest 3 right controller feel
+          if (rollAxis) input.roll = -rollAxis;
+          if (pitchAxis) input.pitch = pitchAxis;
 
           if (gp.buttons[4]?.pressed) input.yaw = -1.0; // L1
           if (gp.buttons[5]?.pressed) input.yaw = 1.0;  // R1
