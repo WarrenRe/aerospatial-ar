@@ -176,7 +176,7 @@
           <span class="w-2.5 h-2.5 bg-[#7A1C1C] rounded-full animate-pulse"></span>
           SYSTEM READY
         </span>
-        <span class="font-semibold text-slate-500">v2.3-XR · Quest 3 / BT / Keyboard</span>
+        <span class="font-semibold text-slate-500">v2.4-XR · Quest 3 / BT / Keyboard</span>
       </div>
     </main>
   </div>
@@ -325,6 +325,8 @@
       TARGET_PAD_DIAMETER: 0.58,    // Real-world helipad diameter (meters)
       BOUNDS_RADIUS: 3.4,
       BOUNDS_HEIGHT: 2.2,
+      PAD_COLLIDER_RADIUS: 0.29,    // Solid helipad landing deck radius (meters)
+      HELI_BODY_RADIUS: 0.08,       // Helicopter skid footprint radius for side-wall collision
       PICKUP_RANGE: 0.25,
       DELIVERY_RADIUS: 0.32,
       DELIVERY_MAX_ALT: 0.22,
@@ -621,6 +623,8 @@
         this.stageRoot = new THREE.Group();
         this.helipad = null;
         this.helipadVisualSlot = null;
+        this.padDeckOffsetY = 0.026;  // Measured exact height of landing deck above helipad base
+        this.padColliderMesh = null;
         this.padHalo = null;
         this.boundsRing = null;
         this.helicopter = null;
@@ -813,15 +817,27 @@
         const loader = new GLTFLoader();
         loader.setCrossOrigin('anonymous');
 
-        // Load Helipad GLB in background and hot-swap cleanly
+        // Load Helipad GLB in background, measure exact deck surface height, and hot-swap cleanly
         loader.load(
           ASSETS.PAD_GLB,
           (gltf) => {
             try {
               const normalizedPad = normalizeModelToMeters(gltf.scene, PHYSICS.TARGET_PAD_DIAMETER, true);
+              const measuredDeckY = this.measureHelipadDeckHeight(normalizedPad);
+              this.padDeckOffsetY = measuredDeckY;
+
               if (this.helipadVisualSlot) {
                 this.helipadVisualSlot.clear();
                 this.helipadVisualSlot.add(normalizedPad);
+              }
+              this.updatePadColliderGeometry();
+
+              // Keep helicopter sitting cleanly on top of the new measured landing deck
+              if (this.helicopter && this.helipad) {
+                const deckWorldY = this.helipad.position.y + this.padDeckOffsetY;
+                if (!this.isEngaged || this.helicopter.position.y < deckWorldY) {
+                  this.helicopter.position.y = deckWorldY;
+                }
               }
               this.assetStatus.pad = 'GLB';
               this.syncCompanionHud(true);
@@ -870,6 +886,58 @@
             });
           }
         });
+      }
+
+      // Raycast center of helipad mesh from above to find exact landing deck Y surface
+      measureHelipadDeckHeight(padObject) {
+        padObject.updateMatrixWorld(true);
+        const raycaster = new THREE.Raycaster();
+        const down = new THREE.Vector3(0, -1, 0);
+        const samplePoints = [
+          [0, 0], [0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]
+        ];
+        const hitsY = [];
+        for (const [sx, sz] of samplePoints) {
+          raycaster.set(new THREE.Vector3(sx, 2.0, sz), down);
+          const hits = raycaster.intersectObject(padObject, true);
+          if (hits.length > 0) {
+            hitsY.push(hits[0].point.y);
+          }
+        }
+        if (hitsY.length > 0) {
+          hitsY.sort((a, b) => a - b);
+          const medianY = hitsY[Math.floor(hitsY.length / 2)];
+          return THREE.MathUtils.clamp(medianY + 0.004, 0.02, 0.30);
+        }
+        const box = new THREE.Box3().setFromObject(padObject);
+        return THREE.MathUtils.clamp(box.max.y * 0.45, 0.026, 0.20);
+      }
+
+      // Sync invisible solid cylindrical collider volume on the helipad landing zone
+      updatePadColliderGeometry() {
+        if (!this.helipad) return;
+        if (this.padColliderMesh) {
+          this.helipad.remove(this.padColliderMesh);
+          this.padColliderMesh.geometry.dispose();
+        }
+        const h = Math.max(0.02, this.padDeckOffsetY);
+        const geo = new THREE.CylinderGeometry(PHYSICS.PAD_COLLIDER_RADIUS, PHYSICS.PAD_COLLIDER_RADIUS, h, 24);
+        const mat = new THREE.MeshBasicMaterial({ visible: false });
+        this.padColliderMesh = new THREE.Mesh(geo, mat);
+        this.padColliderMesh.name = 'helipad_landing_collider';
+        this.padColliderMesh.position.y = h * 0.5;
+        this.helipad.add(this.padColliderMesh);
+      }
+
+      // Compute exact solid landing surface Y beneath (x, z): raised helipad deck if over pad, else stage floor
+      getSupportSurfaceY(x, z) {
+        if (!this.helipad) return STAGE_DEFAULTS.PAD_Y;
+        const padY = this.helipad.position.y;
+        const horizDist = Math.hypot(x - this.helipad.position.x, z - this.helipad.position.z);
+        if (horizDist <= PHYSICS.PAD_COLLIDER_RADIUS + PHYSICS.HELI_BODY_RADIUS * 0.5) {
+          return padY + this.padDeckOffsetY;
+        }
+        return padY + 0.004;
       }
 
       createProceduralPad() {
@@ -1110,12 +1178,15 @@
       deployBase(position) {
         this.isPlaced = true;
 
-        // 1. Helipad with hot-swappable visual slot
+        // 1. Helipad with hot-swappable visual slot + solid landing zone collider
         this.helipad = new THREE.Group();
         this.helipad.position.copy(position);
         this.helipadVisualSlot = new THREE.Group();
-        this.helipadVisualSlot.add(this.createProceduralPad());
+        const procPad = this.createProceduralPad();
+        this.padDeckOffsetY = this.measureHelipadDeckHeight(procPad);
+        this.helipadVisualSlot.add(procPad);
         this.helipad.add(this.helipadVisualSlot);
+        this.updatePadColliderGeometry();
         this.stageRoot.add(this.helipad);
 
         // Delivery Halo Ring
@@ -1146,9 +1217,9 @@
         this.boundsRing.position.set(position.x, position.y + 0.008, position.z);
         this.stageRoot.add(this.boundsRing);
 
-        // 2. Helicopter container with hot-swappable visual slot
+        // 2. Helicopter container resting directly on top of the helipad landing deck collider
         this.helicopter = new THREE.Group();
-        this.helicopter.position.set(position.x, position.y + 0.028, position.z);
+        this.helicopter.position.set(position.x, position.y + this.padDeckOffsetY, position.z);
 
         this.heliTiltGroup = new THREE.Group();
         this.heliVisualSlot = new THREE.Group();
@@ -1415,7 +1486,10 @@
             this.synthRotor.start();
           }
         } else {
-          const alt = this.helicopter && this.helipad ? this.helicopter.position.y - this.helipad.position.y : 0;
+          const surfaceY = this.helicopter
+            ? this.getSupportSurfaceY(this.helicopter.position.x, this.helicopter.position.z)
+            : STAGE_DEFAULTS.PAD_Y;
+          const alt = this.helicopter ? Math.max(0, this.helicopter.position.y - surfaceY) : 0;
           if (alt > 0.09) {
             this.setAlert('LAND ON SURFACE BEFORE SHUTTING DOWN ENGINES!', COLORS.ALERT_CORAL);
             this.beep(220, 0.28);
@@ -1605,7 +1679,7 @@
           if (this.repairTimer <= 0) {
             this.isRepairing = false;
             this.health = 100;
-            this.helicopter.position.set(this.helipad.position.x, this.helipad.position.y + 0.028, this.helipad.position.z);
+            this.helicopter.position.set(this.helipad.position.x, this.helipad.position.y + this.padDeckOffsetY, this.helipad.position.z);
             this.velocity.set(0, 0, 0);
             setButtonStyle(this.engineBtn, 'START ENGINES', COLORS.MUSTARD_BRIGHT, COLORS.MAROON_DEEP);
             this.setAlert('AIRFRAME REPAIRED (100%). READY FOR TAKEOFF.', COLORS.SIGNAL_OK);
@@ -1624,8 +1698,9 @@
         const ctrl = this.smoothedInput;
 
         const padY = this.helipad.position.y;
-        const groundY = padY + 0.028;
-        const alt = Math.max(0, this.helicopter.position.y - groundY);
+        const padDeckY = padY + this.padDeckOffsetY;
+        const currentSurfaceY = this.getSupportSurfaceY(this.helicopter.position.x, this.helicopter.position.z);
+        const alt = Math.max(0, this.helicopter.position.y - currentSurfaceY);
 
         // 1. Rotor spool & audio
         const targetRpm = this.isEngaged ? 24.0 : 0.0;
@@ -1647,8 +1722,10 @@
           this.rotorBlurDisc.material.opacity = rpmRatio > 0.35 ? (rpmRatio - 0.35) * 0.38 : 0;
         }
 
-        // 2. Delta-Time Flight Physics
+        // 2. Delta-Time Flight Physics + Solid Helipad Landing Zone Collider
         if (this.isEngaged && rpmRatio > 0.62) {
+          const onSurfaceNow = this.helicopter.position.y <= currentSurfaceY + 0.008;
+
           if (this.config.hoverAssist) {
             this.velocity.y += ctrl.lift * PHYSICS.LIFT_ACCEL_ASSIST * dt;
             this.velocity.y *= Math.exp(-PHYSICS.DAMPING_Y_ASSIST * dt);
@@ -1657,22 +1734,30 @@
             this.velocity.y += netVertical * dt;
             this.velocity.y *= Math.exp(-PHYSICS.DAMPING_Y_MANUAL * dt);
           }
+          // Never accumulate downward velocity while resting on a solid collider surface
+          if (onSurfaceNow && this.velocity.y < 0) {
+            this.velocity.y = 0;
+          }
           this.velocity.y = THREE.MathUtils.clamp(this.velocity.y, -PHYSICS.MAX_SPEED_Y, PHYSICS.MAX_SPEED_Y);
 
           this.heliYaw -= ctrl.yaw * PHYSICS.YAW_RATE * dt;
           this.helicopter.rotation.y = this.heliYaw;
 
+          // Keep helicopter level when skids are on the helipad collider; tilt smoothly once airborne
           const maxTilt = this.config.reducedMotion ? 0.14 : 0.32;
-          this.heliTiltGroup.rotation.x = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.x, -ctrl.pitch * maxTilt, 1 - Math.exp(-dt * 8));
-          this.heliTiltGroup.rotation.z = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.z, -ctrl.roll * maxTilt, 1 - Math.exp(-dt * 8));
+          const airborneTiltFactor = onSurfaceNow ? 0 : 1;
+          this.heliTiltGroup.rotation.x = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.x, -ctrl.pitch * maxTilt * airborneTiltFactor, 1 - Math.exp(-dt * 8));
+          this.heliTiltGroup.rotation.z = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.z, -ctrl.roll * maxTilt * airborneTiltFactor, 1 - Math.exp(-dt * 8));
 
           const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.heliYaw);
           const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.heliYaw);
 
-          this.velocity.addScaledVector(fwd, ctrl.pitch * PHYSICS.CYCLIC_ACCEL * dt);
-          this.velocity.addScaledVector(right, ctrl.roll * PHYSICS.CYCLIC_ACCEL * dt);
+          // Reduce ground friction slide while sitting on the pad until lift is applied
+          const cyclicScale = onSurfaceNow ? 0.25 : 1.0;
+          this.velocity.addScaledVector(fwd, ctrl.pitch * PHYSICS.CYCLIC_ACCEL * cyclicScale * dt);
+          this.velocity.addScaledVector(right, ctrl.roll * PHYSICS.CYCLIC_ACCEL * cyclicScale * dt);
 
-          const dragXZ = Math.exp(-PHYSICS.DAMPING_XZ * dt);
+          const dragXZ = Math.exp(-(onSurfaceNow ? PHYSICS.DAMPING_XZ * 2.5 : PHYSICS.DAMPING_XZ) * dt);
           this.velocity.x *= dragXZ;
           this.velocity.z *= dragXZ;
 
@@ -1683,7 +1768,25 @@
             this.velocity.z *= s;
           }
 
+          const prevY = this.helicopter.position.y;
           this.helicopter.position.addScaledVector(this.velocity, dt);
+
+          // Solid Helipad Cylinder Side-Wall Collider (prevents clipping sideways into raised helipad base)
+          const pdx = this.helicopter.position.x - this.helipad.position.x;
+          const pdz = this.helicopter.position.z - this.helipad.position.z;
+          const padDist = Math.hypot(pdx, pdz);
+          const padWallRadius = PHYSICS.PAD_COLLIDER_RADIUS + PHYSICS.HELI_BODY_RADIUS;
+          if (prevY < padDeckY - 0.015 && this.helicopter.position.y < padDeckY - 0.015 && padDist < padWallRadius && padDist > 0.0001) {
+            const nx = pdx / padDist;
+            const nz = pdz / padDist;
+            this.helicopter.position.x = this.helipad.position.x + nx * padWallRadius;
+            this.helicopter.position.z = this.helipad.position.z + nz * padWallRadius;
+            const inwardVel = this.velocity.x * nx + this.velocity.z * nz;
+            if (inwardVel < 0) {
+              this.velocity.x -= nx * inwardVel;
+              this.velocity.z -= nz * inwardVel;
+            }
+          }
 
           // Soft AR Bounds
           const dx = this.helicopter.position.x - this.helipad.position.x;
@@ -1699,18 +1802,20 @@
             this.setAlert('AR FLIGHT BOUNDARY REACHED — STEER BACK TOWARD PAD.', COLORS.MUSTARD_BRIGHT);
           }
 
-          const maxY = groundY + PHYSICS.BOUNDS_HEIGHT;
+          const maxY = padDeckY + PHYSICS.BOUNDS_HEIGHT;
           if (this.helicopter.position.y > maxY) {
             this.helicopter.position.y = maxY;
             if (this.velocity.y > 0) this.velocity.y = 0;
           }
 
-          if (this.helicopter.position.y <= groundY) {
+          // Solid Vertical Surface Collider (Helipad Landing Zone Deck OR Stage Floor)
+          const supportY = this.getSupportSurfaceY(this.helicopter.position.x, this.helicopter.position.z);
+          if (this.helicopter.position.y <= supportY) {
             const impactVy = this.velocity.y;
-            this.helicopter.position.y = groundY;
+            this.helicopter.position.y = supportY;
             this.velocity.y = Math.max(0, this.velocity.y);
-            this.velocity.x *= 0.85;
-            this.velocity.z *= 0.85;
+            this.velocity.x *= 0.80;
+            this.velocity.z *= 0.80;
 
             if (impactVy < PHYSICS.CRASH_SPEED_Y) {
               const dmg = Math.min(45, Math.round(Math.abs(impactVy - PHYSICS.CRASH_SPEED_Y) * 42 + 12));
@@ -1721,17 +1826,26 @@
             }
           }
         } else {
-          this.helicopter.position.y = THREE.MathUtils.lerp(this.helicopter.position.y, groundY, 1 - Math.exp(-dt * 8));
+          // Grounded / spooling up: keep skids firmly supported by the helipad collider
+          const supportY = this.getSupportSurfaceY(this.helicopter.position.x, this.helicopter.position.z);
+          if (this.helicopter.position.y < supportY) {
+            this.helicopter.position.y = supportY;
+          } else {
+            this.helicopter.position.y = THREE.MathUtils.lerp(this.helicopter.position.y, supportY, 1 - Math.exp(-dt * 10));
+          }
           this.heliTiltGroup.rotation.x = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.x, 0, 1 - Math.exp(-dt * 8));
           this.heliTiltGroup.rotation.z = THREE.MathUtils.lerp(this.heliTiltGroup.rotation.z, 0, 1 - Math.exp(-dt * 8));
           this.velocity.set(0, 0, 0);
         }
 
+        const postSurfaceY = this.getSupportSurfaceY(this.helicopter.position.x, this.helicopter.position.z);
+        const postAlt = Math.max(0, this.helicopter.position.y - postSurfaceY);
+
         // 3. Spatial Guides
-        this.updateSpatialGuides(padY, alt, now);
+        this.updateSpatialGuides(postSurfaceY, postAlt, now);
 
         // 4. Missions
-        this.processMissions(alt);
+        this.processMissions(postAlt);
 
         // 5. Repair Guard
         if (this.health <= 0 && !this.isRepairing) {
@@ -1745,7 +1859,7 @@
         }
 
         // 6. Telemetry Sync
-        this.updateSpatialHudText(alt);
+        this.updateSpatialHudText(postAlt);
         this.syncCompanionHud(false, now);
       }
 
@@ -1890,7 +2004,7 @@
         };
 
         const alt = this.helicopter && this.helipad
-          ? Math.max(0, this.helicopter.position.y - (this.helipad.position.y + 0.028))
+          ? Math.max(0, this.helicopter.position.y - this.getSupportSurfaceY(this.helicopter.position.x, this.helicopter.position.z))
           : 0;
 
         setTxt('hud-input-status', `Input: ${this.controllersFound}`);
